@@ -78,6 +78,8 @@ struct Post: Identifiable {
     var videoDuration: Double? = nil
     /// Width ÷ height, when the server measured it.
     var videoAspect: CGFloat? = nil
+    /// The lottery / poll / red envelope / trade the topic carries, if any.
+    var special: TopicSpecial? = nil
 
     /// The topic this row points at. The id-only form redirects to the
     /// canonical slug URL, which is all a repost or a report needs.
@@ -206,6 +208,9 @@ struct PostComment: Identifiable {
     /// Hidden from everyone but its author and the node's managers, and why
     /// (when this reader may know). Nil for a post everyone sees.
     var hidden: PostHiddenState?
+    /// The translation note under the body: translated (and which is
+    /// showing), a 翻译 offer, or one in flight. Nil for none.
+    var translation: PostTranslation? = nil
     /// Pending reports against this reply, for a manager of the node.
     let reportCount: Int?
     /// Times it was edited since publishing (`version - 1`). Above zero, the
@@ -1273,4 +1278,19 @@ struct PostHiddenState: Equatable, Sendable {
 
     var isHeld: Bool { reason == "held" }
     var isRule: Bool { reason == "rule" }
+}
+
+/// A post's translation note (mobile-api.md 帖子翻译).
+struct PostTranslation: Equatable {
+    enum State: Equatable {
+        /// The reader's-language version exists; `showingOriginal` says
+        /// which one is on screen.
+        case translated(showingOriginal: Bool)
+        /// Not translated yet and not in the reader's language: 翻译.
+        case offer
+        case translating
+    }
+    /// The original's language in its own name (「简体中文」).
+    let sourceName: String?
+    let state: State
 }

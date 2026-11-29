@@ -372,6 +372,20 @@ nonisolated struct NLTopicSummary: Codable, Sendable {
     /// zero, for everyone else — and never on the personal feed.
     let reportCount: Int?
     let reviewItemId: Int?
+    /// The topic's special content, for the list's type strip (#41).
+    let special: NLTopicSpecial?
+}
+
+/// `special` on topic list items (backend content/mobile_v3.go): which kind
+/// of special content the topic carries — one, picked trade › lottery › red
+/// envelope › poll — whether it is still open, and its time: the lottery's
+/// draw, the envelope's expiry, the poll's close (none for a trade).
+nonisolated struct NLTopicSpecial: Codable, Sendable, Hashable {
+    /// `lottery`, `red_envelope`, `poll` or `trade`.
+    let kind: String
+    /// `open` or `ended`.
+    let status: String?
+    let at: String?
 }
 
 /// `card_media` on topic list items (mobile-api.md, 主题列表). Absolute URLs.
@@ -464,6 +478,14 @@ nonisolated struct NLPost: Codable, Sendable {
     let viewerBookmarked: Bool?
     let authorFlair: Flair?
     let authorBlocked: Bool?
+    /// Post translation (mobile-api.md 帖子翻译, 2026-11-29): the original's
+    /// language (`zh-CN`, `en` …) and its own name (「简体中文」), absent when
+    /// unknown, deleted, hidden or a status post. `translated` means `html` is
+    /// the reader's-language translation and `originalHtml` the original.
+    let sourceLocale: String?
+    let sourceName: String?
+    let translated: Bool?
+    let originalHtml: String?
     let ackLabel: String?
     let viewerAcknowledged: Bool?
     /// Only on a deleted post: `author` when the author deleted it himself,
@@ -811,6 +833,10 @@ nonisolated struct NLTopicDetail: Codable, Sendable {
         let canAccept: Bool?
         /// Set when a manager hid or deleted the first post.
         let removal: NLRemoval?
+        /// `title` is the reader's-language title; when it is a translation,
+        /// the original is in `originalTitle`.
+        let titleTranslated: Bool?
+        let originalTitle: String?
     }
     struct Permissions: Codable, Sendable {
         let reply: Bool?

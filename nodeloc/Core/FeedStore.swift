@@ -231,7 +231,8 @@ enum FeedMapper {
             videoURL: card.map { $0.videoURL } ?? topic.topicVideoUrl.flatMap { NodeSummaryFactory.resolvedURL($0) },
             videoPosterURL: card?.posterURL,
             videoDuration: card?.duration,
-            videoAspect: card?.aspect
+            videoAspect: card?.aspect,
+            special: TopicSpecial(topic.special)
         )
     }
 }

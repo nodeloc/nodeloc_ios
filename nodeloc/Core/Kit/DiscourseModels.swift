@@ -119,6 +119,8 @@ struct TopicListItem: Decodable, Identifiable {
     let topicVideoUrl: String?
     /// nodeloc's card media: all the first post's images and its first video.
     let cardMedia: NLCardMedia?
+    /// The topic's lottery / red envelope / poll / trade, for the type strip.
+    let special: NLTopicSpecial?
 }
 
 struct TopicTag: Decodable, Hashable {
@@ -776,6 +778,13 @@ struct TopicPost: Decodable, Identifiable {
     let ignoredPostPlaceholder: Bool?
     /// Hidden from everyone but its author and the node's managers.
     let hidden: Bool?
+    /// Post translation: the original's language and its own name; when
+    /// `translated`, `cooked` is the reader's-language version and
+    /// `originalCooked` the original (mobile-api.md 帖子翻译).
+    let sourceLocale: String?
+    let sourceName: String?
+    let translated: Bool?
+    let originalCooked: String?
     /// `rule`, `spam`, `held`, `staff`… — author and managers only.
     let hiddenReason: String?
     let hiddenNote: String?
@@ -1034,6 +1043,10 @@ struct TopicResponse: Decodable {
     /// `TopicListItem.fancyTitle`: `title` is never localized, only this is.
     let fancyTitle: String?
     let fancyTitleLocalized: Bool?
+    /// nodeloc: `title` is a translation into the reader's language, and the
+    /// original title.
+    let titleTranslated: Bool?
+    let originalTitle: String?
     /// The topic's own slug, for building the canonical `/t/{slug}/{id}` URL.
     let slug: String?
     let postsCount: Int?
@@ -2121,6 +2134,8 @@ struct ChatMessagesMeta: Decodable {
     let targetMessageId: Int?
     let canLoadMoreFuture: Bool?
     let canLoadMorePast: Bool?
+    /// nodeloc: the reader's read position before this fetch.
+    let lastReadId: Int?
 }
 
 struct ChatMessagesResponse: Decodable {

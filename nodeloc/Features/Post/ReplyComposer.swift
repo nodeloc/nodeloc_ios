@@ -4,8 +4,9 @@
 //
 //  The "加入对话" reply bar at the bottom of a post. A simplified WYSIWYG
 //  composer: rich text (real bold/italic/strike, not markdown tokens) exported
-//  to markdown on submit, one image upload, and a Klipy GIF picker. Images and
-//  GIFs ride as attachment chips since SwiftUI's rich editor can't inline them.
+//  to markdown on submit, and one image upload. Images ride as attachment
+//  chips since SwiftUI's rich editor can't inline them. (The GIF picker's
+//  button is gone; its code stays unreachable for now.)
 //
 
 import PhotosUI
@@ -429,9 +430,16 @@ struct ReplyComposer: View {
         let count = characters.count
         let lower = characters.index(characters.startIndex, offsetBy: min(selection.lowerBound, count))
         let upper = characters.index(characters.startIndex, offsetBy: min(selection.upperBound, count))
-        rich.replaceSubrange(lower..<upper, with: AttributedString(trigger))
+        // A trigger only counts after whitespace or punctuation (the server's
+        // rule too), so one tapped right after a word gets a space first.
+        var inserted = trigger
+        if lower > characters.startIndex {
+            let before = characters[characters.index(before: lower)]
+            if before.isLetter || before.isNumber || "_@#$".contains(before) { inserted = " " + trigger }
+        }
+        rich.replaceSubrange(lower..<upper, with: AttributedString(inserted))
         text = ComposerEmojiCodec.plain(rich)
-        setCaret(to: min(selection.lowerBound, count) + trigger.count)
+        setCaret(to: min(selection.lowerBound, count) + inserted.count)
         showsEmojiPanel = false
         focused = true
     }
@@ -656,21 +664,6 @@ struct ReplyComposer: View {
             }
             .disabled(!isAuthenticated || isUploadingImage || hasImage)
 
-            Button {
-                withAnimation(.quicker) {
-                    showGiphy.toggle()
-                    if showGiphy { focused = false; showsEmojiPanel = false }
-                }
-            } label: {
-                Text("GIF")
-                    .font(Theme.body(13, weight: .heavy))
-                    .foregroundStyle(showGiphy ? Theme.accent : Theme.text)
-                    .fixedSize()
-                    .frame(height: 34)
-                    .padding(.horizontal, 8)
-            }
-            .buttonStyle(.pressable)
-            .disabled(!isAuthenticated || DiscourseConfig.klipyAPIKey.isEmpty)
 
         }
     }

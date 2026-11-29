@@ -2789,3 +2789,24 @@ nonisolated enum SearchHighlight {
         return out
     }
 }
+
+/// `POST /api/v1/posts/{id}/translation` (translate/service.go `Manual`).
+nonisolated struct NLPostTranslation: Decodable, Sendable {
+    let sourceLocale: String?
+    let sourceName: String?
+    let locale: String?
+    /// The post is already in that language: there is no translation.
+    let same: Bool?
+    /// The first post's translated title.
+    let title: String?
+    let html: String?
+}
+
+extension DiscourseClient {
+    /// 翻译 on one post: a stored translation comes back at once, otherwise
+    /// the server translates it now (signed in, 30 an hour, `rate_limited`).
+    func translatePost(id: Int, locale: String) async throws -> NLPostTranslation {
+        let data = try await send("POST", "api/v1/posts/\(id)/translation", json: ["locale": locale])
+        return try NodelocJSON.decode(NLPostTranslation.self, from: data)
+    }
+}

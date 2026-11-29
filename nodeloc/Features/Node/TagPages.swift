@@ -282,10 +282,14 @@ struct TagPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                header
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-                Divider().overlay(Theme.divider)
+                // The bar already says #name, and its back button leaves:
+                // only what it doesn't say (the tag's group and description).
+                if hasHeader {
+                    header
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                    Divider().overlay(Theme.divider)
+                }
 
                 if store.isLoading && store.visiblePosts.isEmpty {
                     ForEach(["s0", "s1", "s2", "s3"], id: \.self) { _ in FeedTopicRowSkeleton() }
@@ -327,23 +331,12 @@ struct TagPage: View {
         .refreshable { await store.load(slug: name) }
     }
 
+    private var hasHeader: Bool {
+        tag?.group != nil || !(tag?.description ?? "").isEmpty
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                app.pushPage(.tags)
-            } label: {
-                Label(AppString("所有标签"), systemImage: "chevron.left")
-                    .font(Theme.body(14, weight: .semibold))
-                    .foregroundStyle(Theme.textMuted)
-            }
-            .buttonStyle(.plain)
-
-            HStack(alignment: .top, spacing: 12) {
-                TagLookChip(name: name, size: .filter)
-                    .scaleEffect(1.25, anchor: .leading)
-                    .frame(height: 40, alignment: .leading)
-                Spacer(minLength: 0)
-            }
             if let group = tag?.group {
                 Text(AppString("标签组 · \(group)"))
                     .font(Theme.body(12, weight: .semibold))
@@ -352,21 +345,14 @@ struct TagPage: View {
                     .frame(height: 22)
                     .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 1))
             }
-            Text("#\(name)")
-                .font(Theme.body(26, weight: .bold))
-                .foregroundStyle(Theme.text)
             if let description = tag?.description, !description.isEmpty {
                 Text(description)
                     .font(Theme.body(15))
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let count = tag?.topicCount {
-                Text(AppString("\(count) 个主题"))
-                    .font(Theme.body(14, weight: .bold))
-                    .foregroundStyle(Theme.text)
-            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
     }
 }

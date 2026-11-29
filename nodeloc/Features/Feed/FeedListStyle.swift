@@ -66,7 +66,11 @@ struct CompactTopicRow: View {
                 .layoutPriority(1)
             Text("· \(post.time)")
                 .fixedSize()
-            if let tag = post.tags.first {
+            if let special = post.special {
+                // App-iOS-FeedSpCompact: the type pill takes the tag's place.
+                FeedSpecialPill(special: special)
+                    .layoutPriority(-1)
+            } else if let tag = post.tags.first {
                 // Text only here (the 紧凑 meta line), in the tag's colour
                 // when it has one.
                 CompactTagText(name: tag)

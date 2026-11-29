@@ -554,42 +554,21 @@ private struct SearchExperience: View {
             : Binding(get: { app.searchScope }, set: { app.searchScope = $0 })
     }
 
+    /// The system segmented control (the glass one on iOS 26), as on the
+    /// profile pages. Not `.searchScopes`: that row only shows while the
+    /// search field is presented, which is why the screen stopped using it.
     private var scopeBar: some View {
         let selection = scopeSelection
-
-        return GlassContainer(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 4) {
-                        ForEach(SearchScope.allCases, id: \.self) { scope in
-                            Button {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                    selection.wrappedValue = scope
-                                    proxy.scrollTo(scope, anchor: .center)
-                                }
-                            } label: {
-                                // The design's chips: ink when picked.
-                                CapsuleChipLabel(title: scope.label, isSelected: selection.wrappedValue == scope, unselectedWeight: .medium)
-                            }
-                            .buttonStyle(.pressable)
-                            .id(scope)
-                        }
-                    }
-                    .padding(3)
-                }
-                .scrollIndicators(.hidden)
-                .onAppear {
-                    proxy.scrollTo(selection.wrappedValue, anchor: .center)
-                }
-                .onChange(of: activeScope) { _, newValue in
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                        proxy.scrollTo(newValue, anchor: .center)
-                    }
-                }
+        return Picker(AppString("搜索范围"), selection: Binding(
+            get: { selection.wrappedValue },
+            set: { scope in withAnimation(.quick) { selection.wrappedValue = scope } }
+        )) {
+            ForEach(SearchScope.allCases, id: \.self) { scope in
+                Text(scope.label).tag(scope)
             }
-            .glassSurface()
         }
-        .shadow(color: .black.opacity(0.08), radius: 12, y: 7)
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
     private var searchField: some View {

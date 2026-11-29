@@ -808,6 +808,12 @@ struct PostCard: View {
         VStack(alignment: .leading, spacing: 4) {
             postHeader
             postBody
+            // App-iOS-FeedSpCard: the type strip sits between the title and
+            // the media.
+            if let special = post.special {
+                FeedSpecialStrip(special: special, onOpen: openPost)
+                    .padding(.top, 4)
+            }
             mediaPreview
             actionRow
             if let reports = post.reportCount, reports > 0 {
@@ -997,19 +1003,56 @@ struct FeedMediaCarousel: View {
         .contentShape(RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous))
     }
 
-    /// App-iOS-FeedCard's media badge: a photo glyph and the count, bottom
-    /// right on a dark pill. While paging it reads "2/12", so the badge
-    /// doubles as the page indicator; the design has no arrows on iOS — the
-    /// swipe is the control.
+    /// Previous / next arrows over the pager, plus App-iOS-FeedCard's media
+    /// badge bottom right: a photo glyph and the count, "2/12" while paging.
+    /// An arrow that has nowhere to go is hidden and takes no touches, so a
+    /// tap there still opens the image; the arrows are Buttons, which win
+    /// over the page's and the row's tap gestures.
     private var carouselControls: some View {
-        FeedMediaBadge(
-            systemImage: "photo",
-            text: selection == 0 ? "\(items.count)" : "\(selection + 1)/\(items.count)"
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(10)
-        .allowsHitTesting(false)
-        .accessibilityLabel(AppString("第 \(selection + 1) 张，共 \(items.count) 张"))
+        ZStack {
+            HStack {
+                pageButton(systemImage: "chevron.left", label: AppString("上一张")) {
+                    guard selection > 0 else { return }
+                    withAnimation(.quicker) { selection -= 1 }
+                }
+                .opacity(selection > 0 ? 1 : 0)
+                .allowsHitTesting(selection > 0)
+
+                Spacer(minLength: 0)
+
+                pageButton(systemImage: "chevron.right", label: AppString("下一张")) {
+                    guard selection < items.count - 1 else { return }
+                    withAnimation(.quicker) { selection += 1 }
+                }
+                .opacity(selection < items.count - 1 ? 1 : 0)
+                .allowsHitTesting(selection < items.count - 1)
+            }
+            .padding(.horizontal, 2)
+
+            FeedMediaBadge(
+                systemImage: "photo",
+                text: selection == 0 ? "\(items.count)" : "\(selection + 1)/\(items.count)"
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(10)
+            .allowsHitTesting(false)
+            .accessibilityLabel(AppString("第 \(selection + 1) 张，共 \(items.count) 张"))
+        }
+    }
+
+    private func pageButton(systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(.black.opacity(0.46), in: Circle())
+                // A larger target than the drawn circle.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(label)
     }
 
     /// Sized from the first item's real dimensions, Reddit-style: the card

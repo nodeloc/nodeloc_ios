@@ -148,6 +148,29 @@ final class TopicStore {
     private var revealedContent: [Int: PostContent] = [:]
     /// Replies whose reveal is in flight, so the row can show a spinner.
     private(set) var revealingPostIDs: Set<Int> = []
+
+    // MARK: Translation (mobile-api.md 帖子翻译)
+
+    /// Posts switched to their original by the reader.
+    private var originalShownPostIDs: Set<Int> = []
+    /// Translations fetched with 翻译 (`POST /posts/{id}/translation`).
+    private var requestedTranslations: [Int: (content: PostContent, title: String?, sourceName: String?)] = [:]
+    private var translatingPostIDs: Set<Int> = []
+    /// Posts the server said are already in the reader's language.
+    private var sameLanguagePostIDs: Set<Int> = []
+    /// The first post as last loaded, to redraw it on a toggle.
+    private var firstPostRecord: TopicPost?
+    /// The topic's original title when `topicTitle` is a translation.
+    private(set) var originalTitle: String?
+    /// The first post's note; it switches the title along with the body.
+    private(set) var firstPostTranslation: PostTranslation?
+    /// The title to show: the original while the first post shows its own.
+    var shownTitle: String? {
+        guard let id = firstPostID, originalShownPostIDs.contains(id) else {
+            return firstPostID.flatMap { requestedTranslations[$0]?.title }
+        }
+        return originalTitle
+    }
     /// Replies this topic has pinned. The nested endpoint reports the whole set
     /// rather than a flag per post, and already returns a pinned root first.
     private(set) var pinnedPostIDs: Set<Int> = []
@@ -509,8 +532,129 @@ final class TopicStore {
         // Only when there is one: a response without posts shouldn't blank
         // a body that's already rendered.
         if let firstPost = posts.first {
-            content = parsedContent(for: firstPost)
+            originalTitle = (topic.titleTranslated ?? false) ? topic.originalTitle : nil
+            firstPostRecord = firstPost
+            refreshFirstPost()
         }
+    }
+
+    // MARK: Translation
+
+    /// The language the reader reads in, as the server names it (`zh-CN`,
+    /// `en`): the language chosen in 设置, else the app's own.
+    static var readerLocale: String {
+        if let chosen = ServerLanguage.choice?.code { return chosen }
+        switch AppLanguage.resolved {
+        case .simplifiedChinese: return "zh-CN"
+        case .traditionalChinese: return "zh-TW"
+        default: return AppLanguage.resolved.discourseCode.replacingOccurrences(of: "_", with: "-")
+        }
+    }
+
+    /// Same language when the tags match, or one has no region and the
+    /// languages do (`en` and `en-US`). Chinese scripts stay apart.
+    private static func sameLanguage(_ a: String, _ b: String) -> Bool {
+        let x = a.lowercased(), y = b.lowercased()
+        if x == y { return true }
+        let px = x.split(separator: "-").first.map(String.init) ?? x
+        let py = y.split(separator: "-").first.map(String.init) ?? y
+        guard px == py, px != "zh" else { return false }
+        return !x.contains("-") || !y.contains("-")
+    }
+
+    private func translation(for post: TopicPost, isFirst: Bool = false) -> PostTranslation? {
+        if post.deletedPostPlaceholder == true || post.hidden == true || post.ignoredPostPlaceholder == true {
+            return nil
+        }
+        let showingOriginal = originalShownPostIDs.contains(post.id)
+        if let requested = requestedTranslations[post.id] {
+            return PostTranslation(sourceName: requested.sourceName ?? post.sourceName, state: .translated(showingOriginal: showingOriginal))
+        }
+        if (post.translated == true && post.originalCooked != nil) || (isFirst && originalTitle != nil) {
+            return PostTranslation(sourceName: post.sourceName, state: .translated(showingOriginal: showingOriginal))
+        }
+        if translatingPostIDs.contains(post.id) {
+            return PostTranslation(sourceName: post.sourceName, state: .translating)
+        }
+        if DiscourseAuth.shared.isAuthenticated,
+           let source = post.sourceLocale,
+           !sameLanguagePostIDs.contains(post.id),
+           !Self.sameLanguage(source, Self.readerLocale) {
+            return PostTranslation(sourceName: post.sourceName, state: .offer)
+        }
+        return nil
+    }
+
+    /// The body to draw: the original when switched to it, a requested
+    /// translation, a revealed ignored reply, else what the server sent.
+    private func displayContent(for post: TopicPost) -> PostContent {
+        if originalShownPostIDs.contains(post.id) {
+            if requestedTranslations[post.id] == nil, post.translated == true, let original = post.originalCooked {
+                return parsedOriginal(original, for: post)
+            }
+            return parsedContent(for: post)
+        }
+        if let requested = requestedTranslations[post.id] { return requested.content }
+        return revealedContent[post.id] ?? parsedContent(for: post)
+    }
+
+    private func parsedOriginal(_ html: String, for post: TopicPost) -> PostContent {
+        let key = "\(post.id)-\(post.version ?? 0)-original-\(html.hashValue)"
+        if let cached = contentCache.content(forKey: key) { return cached }
+        let parsed = PostHTMLParser.parseSync(html)
+        contentCache.insert(parsed, forKey: key)
+        return parsed
+    }
+
+    private func refreshFirstPost() {
+        guard let first = firstPostRecord else { return }
+        content = displayContent(for: first)
+        firstPostTranslation = translation(for: first, isFirst: true)
+    }
+
+    private func findPost(_ id: Int) -> TopicPost? {
+        if firstPostRecord?.id == id { return firstPostRecord }
+        return flatten(nestedRoots).first { $0.id == id }
+    }
+
+    /// Switches one post (and, for the first post, the title) between the
+    /// translation and the original.
+    func toggleOriginal(postID: Int) {
+        if originalShownPostIDs.contains(postID) {
+            originalShownPostIDs.remove(postID)
+        } else {
+            originalShownPostIDs.insert(postID)
+        }
+        if postID == firstPostID { refreshFirstPost() } else { comments = buildNestedComments(from: nestedRoots) }
+    }
+
+    /// 翻译: asks the server for a translation into the reader's language.
+    /// Stored ones come back at once; others are translated now (signed in,
+    /// 30 an hour).
+    func translate(postID: Int) async {
+        guard let post = findPost(postID), !translatingPostIDs.contains(postID) else { return }
+        translatingPostIDs.insert(postID)
+        redrawTranslation(postID)
+        defer {
+            translatingPostIDs.remove(postID)
+            redrawTranslation(postID)
+        }
+        do {
+            let result = try await client.translatePost(id: postID, locale: Self.readerLocale)
+            if result.same == true || (result.html ?? "").isEmpty {
+                sameLanguagePostIDs.insert(postID)
+                return
+            }
+            let parsed = await PostHTMLParser.parse(NodelocMarkup.cooked(result.html ?? ""))
+            requestedTranslations[postID] = (parsed, result.title, result.sourceName ?? post.sourceName)
+            originalShownPostIDs.remove(postID)
+        } catch {
+            ToastCenter.shared.showError(error)
+        }
+    }
+
+    private func redrawTranslation(_ postID: Int) {
+        if postID == firstPostID { refreshFirstPost() } else { comments = buildNestedComments(from: nestedRoots) }
     }
 
     /// Spreads a decoded reply page across the store — from the network or
@@ -941,7 +1085,7 @@ final class TopicStore {
                     id: post.id,
                     author: post.username ?? "",
                     time: DiscourseFormat.relative(post.createdAt),
-                    content: revealedContent[post.id] ?? parsedContent(for: post),
+                    content: displayContent(for: post),
                     redEnvelopeClaim: post.redEnvelopeClaim,
                     votes: post.likeCount,
                     postNumber: post.postNumber ?? 0,
@@ -980,6 +1124,7 @@ final class TopicStore {
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)
+            result[result.count - 1].translation = translation(for: post)
             let nextTrails = trails + [!isLast]
             let last = kids.count - 1
             for (index, kid) in kids.enumerated() {
@@ -1422,7 +1567,8 @@ final class TopicStore {
                 if let response = try? await client.topicPosts(topicID: topicID, postIDs: [postID]),
                    let post = response.postStream.posts.first {
                     await parseContents(for: [post])
-                    content = parsedContent(for: post)
+                    firstPostRecord = post
+                    refreshFirstPost()
                 }
             } else {
                 await replacePost(id: postID, topicID: topicID)
@@ -1451,7 +1597,8 @@ final class TopicStore {
                 if let response = try? await client.topicPosts(topicID: topicID, postIDs: [postID]),
                    let post = response.postStream.posts.first {
                     await parseContents(for: [post])
-                    content = parsedContent(for: post)
+                    firstPostRecord = post
+                    refreshFirstPost()
                     firstPostEditCount = max(0, (post.version ?? 1) - 1)
                 }
             } else {
@@ -1894,7 +2041,7 @@ final class TopicStore {
                     id: post.id,
                     author: post.username ?? "",
                     time: DiscourseFormat.relative(post.createdAt),
-                    content: parsedContent(for: post),
+                    content: displayContent(for: post),
                     redEnvelopeClaim: post.redEnvelopeClaim,
                     votes: post.likeCount,
                     postNumber: post.postNumber ?? 0,
@@ -1923,6 +2070,7 @@ final class TopicStore {
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)
+            result[result.count - 1].translation = translation(for: post)
 
             guard !childPosts.isEmpty else { return }
             let nextTrails = ancestorTrails + [!isLastSibling]

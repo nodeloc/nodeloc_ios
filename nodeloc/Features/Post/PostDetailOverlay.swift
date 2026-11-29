@@ -1034,6 +1034,15 @@ struct PostDetailOverlay: View {
                     .environment(\.postTextSelectable, true)
                 }
 
+                if let translation = topic.firstPostTranslation, let firstPostID = topic.firstPostID {
+                    // Also switches the title (`displayTitle`).
+                    PostTranslationNote(
+                        translation: translation,
+                        onToggle: { withAnimation(.quicker) { topic.toggleOriginal(postID: firstPostID) } },
+                        onTranslate: { Task { await topic.translate(postID: firstPostID) } }
+                    )
+                }
+
                 if let trade = topic.trade {
                     TradeCard(
                         trade: trade,
@@ -1798,7 +1807,9 @@ struct PostDetailOverlay: View {
                                     viewerIndex = images.firstIndex { $0.src == image.src } ?? 0
                                 },
                                 onEdit: { editTarget = EditTarget(postID: comment.id) },
-                                onAppeal: { appealPostID = AppealPostTarget(id: comment.id) }
+                                onAppeal: { appealPostID = AppealPostTarget(id: comment.id) },
+                                onToggleTranslation: { topic.toggleOriginal(postID: comment.id) },
+                                onTranslate: { Task { await topic.translate(postID: comment.id) } }
                             )
                             // Scroll anchor for notification deep links (/t/…/<post>).
                             .id(ReplyAnchor(postNumber: comment.postNumber))
@@ -1891,7 +1902,10 @@ struct PostDetailOverlay: View {
     /// placeholder `Post` with an empty title, so the page had no heading at
     /// all until now: the title was sitting in the store, unread.
     private func displayTitle(for post: Post) -> String {
-        post.title.isEmpty ? topic.topicTitle : post.title
+        // The original while the first post shows its own, or a title the
+        // reader's 翻译 brought back.
+        if let shown = topic.shownTitle, !shown.isEmpty { return shown }
+        return post.title.isEmpty ? topic.topicTitle : post.title
     }
 
     /// Shown when the topic could not be loaded.
@@ -2162,6 +2176,10 @@ private struct NestedReplyRow: View {
     /// For the author of a hidden reply: edit it (re-judged) or appeal it.
     var onEdit: (() -> Void)?
     var onAppeal: (() -> Void)?
+    /// The translation note's two actions: switch to the original and back,
+    /// and 翻译.
+    var onToggleTranslation: (() -> Void)?
+    var onTranslate: (() -> Void)?
 
     /// Staff-only, local: a deleted reply arrives with its body intact for
     /// staff, so revealing it is a disclosure toggle rather than a request.
@@ -2296,6 +2314,15 @@ private struct NestedReplyRow: View {
                         onImageTap: onImageTap,
                         onBackgroundTap: onToggleCollapse
                     )
+                    // Pictures in replies as thumbnails; tap opens the viewer.
+                    .environment(\.postImageThumbnails, true)
+                    if let translation = comment.translation {
+                        PostTranslationNote(
+                            translation: translation,
+                            onToggle: { onToggleTranslation?() },
+                            onTranslate: { onTranslate?() }
+                        )
+                    }
                 }
 
                 // The red envelope plugin auto-claims on reply, so this is

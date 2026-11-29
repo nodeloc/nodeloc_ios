@@ -74,11 +74,15 @@ struct FlowLayout: Layout {
     /// Horizontal alignment of each row. Defaults to `.leading` to preserve
     /// existing call sites; `.center` centers each wrapped row.
     var alignment: HorizontalAlignment = .leading
+    /// Report the widest row rather than the whole proposed width, so a
+    /// container (a chat bubble) is only as wide as what's in it.
+    var hugsContent = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
         var rows: [[CGSize]] = [[]]
         var x: CGFloat = 0
+        var widest: CGFloat = 0
         for sub in subviews {
             let size = sub.sizeThatFits(.unspecified)
             if x + size.width > maxWidth, !rows[rows.count - 1].isEmpty {
@@ -86,11 +90,13 @@ struct FlowLayout: Layout {
                 x = 0
             }
             rows[rows.count - 1].append(size)
+            widest = max(widest, x + size.width)
             x += size.width + spacing
         }
         let height = rows.reduce(CGFloat(0)) { acc, row in
             acc + (row.map(\.height).max() ?? 0) + spacing
         } - (rows.isEmpty ? 0 : spacing)
+        if hugsContent { return CGSize(width: min(widest, maxWidth), height: max(height, 0)) }
         return CGSize(width: maxWidth == .infinity ? x : maxWidth, height: max(height, 0))
     }
 

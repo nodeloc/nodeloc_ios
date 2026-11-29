@@ -1288,8 +1288,18 @@ private struct ChatVideoSurface: UIViewControllerRepresentable {
 private struct ChatComposerAttachment: Identifiable {
     let id = UUID()
     let isVideo: Bool
-    let thumbnail: UIImage?
+    var thumbnail: UIImage?
     var uploadID: Int?
+    /// A picked image's bytes and edits, so tapping the tile opens the same
+    /// editor as the post composer (crop, rotate, draw, text, mosaic).
+    var image: ComposeImageAttachment?
+}
+
+/// `fullScreenCover(item:)` payload for the chat image editor.
+private struct ChatImageEditTarget: Identifiable {
+    let attachmentID: UUID
+    let image: ComposeImageAttachment
+    var id: UUID { attachmentID }
 }
 
 private struct ChatConversationView: View {
@@ -1314,6 +1324,8 @@ private struct ChatConversationView: View {
     /// attachments in the view: this screen is short-lived, and a draft that
     /// outlived it would be a surprise rather than a feature.
     @State private var attachments: [ChatComposerAttachment] = []
+    /// The picked image being edited, if any.
+    @State private var editingImage: ChatImageEditTarget?
     @State private var mediaSelections: [PhotosPickerItem] = []
     @State private var showThreadList = false
     @State private var isConfirmingLeave = false
@@ -1343,6 +1355,28 @@ private struct ChatConversationView: View {
     /// Held so the send path and the keyboard can scroll without being inside
     /// the `ScrollViewReader`'s closure.
     @State private var scrollProxy: ScrollViewProxy?
+    /// Whether the newest is in view — with the bottom-most row below, what
+    /// `ChatReadingPosition` stores on the way out.
+    /// Where each loaded row sits in the viewport, for the bottom-most one
+    /// on screen. A plain box: written every scroll frame, read only when
+    /// leaving, so it mustn't redraw the view. (Per-row visibility callbacks
+    /// missed long programmatic jumps on device.)
+    @State private var rowFrames = ChatRowFrames()
+    private var bottomMessageID: Int? { rowFrames.bottomMostVisible() }
+    @State private var isAtBottom = true
+    /// The same, as last seen while the app was in front, so the trip to
+    /// the background can't change the answer.
+    @State private var activeAtBottom = true
+    /// Whether size changes keep the bottom in place. True by default (open
+    /// at the newest, keyboard, arriving messages); off at a restored
+    /// position or once the reader scrolls away from the bottom.
+    @State private var followsBottom = true
+    /// The restored message, held while the transcript settles (images
+    /// loading change row heights) and dropped once the reader scrolls.
+    @State private var restoreAnchorID: Int?
+    /// The transcript stays invisible until its first position is applied,
+    /// so opening shows it already in place, as messaging apps do.
+    @State private var isPositioned = false
 
     /// A clear strip after the last bubble. Scrolling *its* bottom to the
     /// viewport's bottom is what leaves a gap above the input bar: scrolling to
@@ -1368,6 +1402,12 @@ private struct ChatConversationView: View {
         .background(Theme.bg.ignoresSafeArea())
         .fullScreenCover(item: $selectedMedia) { media in
             ChatImagePreview(media: media)
+        }
+        // A picked image, before sending: the post composer's editor.
+        .fullScreenCover(item: $editingImage) { target in
+            ImageEditorView(attachment: target.image) { edits, data in
+                applyImageEdit(edits, exportedData: data, to: target.attachmentID)
+            }
         }
         .sheet(isPresented: $showThreadList) {
             channelThreadSheet
@@ -1497,12 +1537,14 @@ private struct ChatConversationView: View {
             case .active:
                 Task { await store.resumeLiveUpdates(chat: chat) }
             case .background, .inactive:
+                saveReadingPosition()
                 store.stopLiveUpdates()
             @unknown default:
                 break
             }
         }
         .onDisappear {
+            saveReadingPosition()
             store.stopLiveUpdates()
             // Server-side draft, so an unsent line is still there on the web or
             // on another device. Fire-and-forget by design.
@@ -1712,7 +1754,27 @@ private struct ChatConversationView: View {
         guard let messageID = activeInitialScrollMessageID else {
             return "none-\(contextID)"
         }
-        return "\(contextID)-\(messageID)-\(activeInitialScrollIsUnread)"
+        return "\(contextID)-\(messageID)-\(activeInitialScrollIsUnread)-\(restoresPosition)"
+    }
+
+    /// The channel's initial target is the reader's own last position.
+    private var restoresPosition: Bool {
+        store.selectedThread == nil && store.channelInitialScrollRestores
+    }
+
+    /// The bottom-most message on screen, or nothing while the newest is in
+    /// view (that conversation opens at the bottom). Channel only: a thread
+    /// is a separate view on top of it.
+    private func saveReadingPosition() {
+        guard store.selectedThread == nil, !store.messages.isEmpty else { return }
+        let newest = store.messages.last(where: { $0.id > 0 })?.id
+        // Nothing laid out yet (still loading): leave whatever was stored.
+        guard let lastVisible = bottomMessageID else { return }
+        if activeAtBottom || lastVisible == newest {
+            ChatReadingPosition.save(nil, channelID: chat.id)
+        } else {
+            ChatReadingPosition.save(lastVisible, channelID: chat.id)
+        }
     }
 
     private var conversationHeader: some View {
@@ -1762,6 +1824,23 @@ private struct ChatConversationView: View {
 
     private var conversationContent: some View {
         ScrollViewReader { proxy in
+            transcript(proxy)
+                .opacity(isPositioned ? 1 : 0)
+                .overlay {
+                    if !isPositioned {
+                        ProgressView().tint(Theme.accent)
+                    }
+                }
+                // Never hidden for long: a load that fails or stalls still
+                // shows what there is.
+                .task {
+                    try? await Task.sleep(for: .seconds(4))
+                    isPositioned = true
+                }
+        }
+    }
+
+    private func transcript(_ proxy: ScrollViewProxy) -> some View {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     if store.selectedThread == nil {
@@ -1849,6 +1928,11 @@ private struct ChatConversationView: View {
                             onRetryFailed: { failedMessage = message }
                         )
                         .id(message.id)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { frame in
+                            if message.id > 0 { rowFrames.frames[message.id] = frame }
+                        }
+                        .onDisappear { rowFrames.frames[message.id] = nil }
+
                     }
 
                     if !store.isLoading && !store.isLoadingThread && activeMessages.isEmpty {
@@ -1880,6 +1964,36 @@ private struct ChatConversationView: View {
                 .padding(.top, 22)
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
+                rowFrames.viewport = height
+            }
+            // What the reader has had on screen counts as read for the
+            // 跳到最新 number. Not while the transcript is still hidden.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
+                guard isPositioned, store.selectedThread == nil,
+                      let bottom = rowFrames.bottomMostVisible(), bottom > store.seenUpToID else { return }
+                store.seenUpToID = bottom
+            }
+            // Rows above a restored position measured late (lazy layout)
+            // would push it; keep it where it was until the reader scrolls.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                if let anchor = restoreAnchorID { proxy.scrollTo(anchor, anchor: .bottom) }
+            }
+            // At the newest message when the visible rect reaches the end of
+            // the content (geometry, so a programmatic jump counts too).
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.visibleRect.maxY >= geometry.contentSize.height - 40
+            } action: { _, atBottom in
+                isAtBottom = atBottom
+                if scenePhase == .active { activeAtBottom = atBottom }
+                if atBottom {
+                    followsBottom = true
+                    // At the newest: everything has been seen.
+                    if isPositioned, store.selectedThread == nil, let newest = store.messages.last?.id {
+                        store.seenUpToID = max(store.seenUpToID, newest)
+                    }
+                }
+            }
             // The keyboard shrinks the scroll view's container, and by default
             // the content keeps its offset — so the newest messages ended up
             // behind the keyboard. This anchors the *bottom* through container
@@ -1891,7 +2005,16 @@ private struct ChatConversationView: View {
             // stay as they were, so opening still lands on the first unread via
             // `scrollToInitialTarget`, and a short conversation keeps its intro
             // at the top instead of being pinned to the bottom.
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            //
+            // Only while at the bottom, though: away from it (a restored
+            // position, history) the bottom anchor let images loading below
+            // push the view down to later messages.
+            .defaultScrollAnchor(followsBottom ? .bottom : nil, for: .sizeChanges)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting || phase == .tracking { restoreAnchorID = nil }
+                // Where the reader's scroll came to rest decides it.
+                if phase == .idle { followsBottom = isAtBottom }
+            }
             // Chat convention: drag the transcript to put the keyboard away.
             //
             // `.immediately` rather than `.interactively`, plus an explicit
@@ -1901,12 +2024,60 @@ private struct ChatConversationView: View {
             // responded. The gesture doesn't care about scroll position.
             .scrollDismissesKeyboard(.immediately)
             .simultaneousGesture(dismissKeyboardDragGesture, isEnabled: isInputFocused)
+            // Away from the newest message (a restored position, or scrolled
+            // back): one tap to the bottom, with how many came after.
+            .overlay(alignment: .bottomTrailing) {
+                if !isAtBottom, store.selectedThread == nil, !activeMessages.isEmpty {
+                    Button {
+                            scrollToBottom(with: proxy)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .bold))
+                            if store.unreadBelowCount > 0 {
+                                Text("\(store.unreadBelowCount)")
+                                    .font(Theme.body(13, weight: .bold))
+                                    .monospacedDigit()
+                            }
+                        }
+                        .foregroundStyle(Theme.text)
+                        .padding(.horizontal, store.unreadBelowCount > 0 ? 12 : 0)
+                        .frame(minWidth: 40, minHeight: 40)
+                        .glassSurface(interactive: true, in: .capsule)
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel(store.unreadBelowCount > 0
+                        ? AppString("跳到最新，\(store.unreadBelowCount) 条新消息")
+                        : AppString("跳到最新"))
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 12)
+                    .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .animation(.quicker, value: isAtBottom)
             .onAppear {
                 scrollProxy = proxy
                 scrollToInitialTarget(with: proxy)
             }
             .onChange(of: initialScrollSignature) { _, _ in
                 scrollToInitialTarget(with: proxy)
+            }
+            // What's on screen the moment it appears has been seen too.
+            .onChange(of: isPositioned) { _, shown in
+                guard shown, store.selectedThread == nil else { return }
+                if isAtBottom, let newest = store.messages.last?.id {
+                    store.seenUpToID = max(store.seenUpToID, newest)
+                } else if let bottom = rowFrames.bottomMostVisible() {
+                    store.seenUpToID = max(store.seenUpToID, bottom)
+                }
+            }
+            // The saved position given up on: place at the server's marker.
+            .onChange(of: store.isPositionPending) { _, pending in
+                if !pending { scrollToInitialTarget(with: proxy) }
+            }
+            // Nothing to place (empty, or the load failed): show it as is.
+            .onChange(of: store.isLoading) { _, loading in
+                if !loading, activeMessages.isEmpty || store.errorText != nil { isPositioned = true }
             }
             // Tapping the field is a deliberate act, so following it to the
             // newest message is what the reader wants. Not on every incoming
@@ -1940,7 +2111,6 @@ private struct ChatConversationView: View {
                     scrollToBottom(with: proxy)
                 }
             }
-        }
     }
 
     private var conversationIntro: some View {
@@ -2210,6 +2380,14 @@ private struct ChatConversationView: View {
                         .overlay { ProgressView().tint(.white) }
                 }
             }
+            // A picked image opens the editor; the ✕ above keeps removing it.
+            .contentShape(RoundedRectangle(cornerRadius: Theme.cornerMedium, style: .continuous))
+            .onTapGesture {
+                guard let image = attachment.image else { return }
+                editingImage = ChatImageEditTarget(attachmentID: attachment.id, image: image)
+            }
+            .accessibilityAddTraits(attachment.image != nil ? .isButton : [])
+            .accessibilityLabel(attachment.image != nil ? AppString("编辑图片") : (attachment.isVideo ? AppString("视频") : AppString("图片")))
 
             Button {
                 attachments.removeAll { $0.id == attachment.id }
@@ -2381,15 +2559,25 @@ private struct ChatConversationView: View {
             return
         }
 
+        let ext = type.preferredFilenameExtension ?? (isVideo ? "mov" : "jpg")
+        var editable: ComposeImageAttachment?
+        if !isVideo, let size = await ImageEditRenderer.pixelSize(of: data) {
+            editable = ComposeImageAttachment(
+                originalData: data,
+                pixelSize: size,
+                fileName: "nodeloc-chat-\(UUID().uuidString).\(ext)",
+                mimeType: type.preferredMIMEType ?? "image/jpeg"
+            )
+        }
         let attachment = ChatComposerAttachment(
             isVideo: isVideo,
             // Downscaled here rather than handing a full-resolution image to a
             // 62pt tile.
-            thumbnail: isVideo ? nil : await Self.thumbnail(from: data)
+            thumbnail: isVideo ? nil : await Self.thumbnail(from: data),
+            image: editable
         )
         attachments.append(attachment)
 
-        let ext = type.preferredFilenameExtension ?? (isVideo ? "mov" : "jpg")
         let uploadID = await store.upload(
             data: data,
             fileName: "nodeloc-chat-\(UUID().uuidString).\(ext)",
@@ -2404,6 +2592,33 @@ private struct ChatConversationView: View {
         }
         if let index = attachments.firstIndex(where: { $0.id == attachment.id }) {
             attachments[index].uploadID = uploadID
+        }
+    }
+
+    /// The editor's result: the edited image replaces the tile and is uploaded
+    /// in place of the original (sending waits for it, as for any upload).
+    private func applyImageEdit(_ edits: ImageEditStack, exportedData: Data?, to attachmentID: UUID) {
+        guard let index = attachments.firstIndex(where: { $0.id == attachmentID }),
+              var image = attachments[index].image else { return }
+        image.edits = edits
+        image.editsRevision += 1
+        attachments[index].image = image
+        guard let exportedData else { return }
+        attachments[index].uploadID = nil
+        Task {
+            let thumbnail = await Self.thumbnail(from: exportedData)
+            let uploadID = await store.upload(
+                data: exportedData,
+                fileName: "nodeloc-chat-\(UUID().uuidString).jpg",
+                mimeType: "image/jpeg"
+            )
+            guard let index = attachments.firstIndex(where: { $0.id == attachmentID }) else { return }
+            attachments[index].thumbnail = thumbnail ?? attachments[index].thumbnail
+            if let uploadID {
+                attachments[index].uploadID = uploadID
+            } else {
+                attachments.remove(at: index)
+            }
         }
     }
 
@@ -2469,41 +2684,89 @@ private struct ChatConversationView: View {
     /// scrolling before that has landed aims at the old geometry. The first hop
     /// covers the common case, the second corrects it once the resize is done.
     private func scrollToBottom(with proxy: ScrollViewProxy, animated: Bool = true) {
-        func perform() {
-            if animated {
-                withAnimation(.easeOut(duration: 0.22)) {
-                    proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
-                }
-            } else {
+        restoreAnchorID = nil
+        // Via the newest message: from the middle of a long transcript the
+        // lazy stack hasn't laid out the strip after it, and a jump straight
+        // to that strip did nothing on device.
+        let newest = activeMessages.last?.id
+        func perform(animated: Bool) {
+            let go = {
+                if let newest { proxy.scrollTo(newest, anchor: .bottom) }
                 proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
             }
+            if animated {
+                withAnimation(.easeOut(duration: 0.22)) { go() }
+            } else {
+                go()
+            }
         }
-        perform()
+        perform(animated: animated)
         Task {
             try? await Task.sleep(for: .milliseconds(320))
-            perform()
+            perform(animated: animated)
+            // Back to following the bottom only once there: changing the
+            // size-change anchor in the same update as a scroll cancelled
+            // that scroll, from a restored position in the middle.
+            try? await Task.sleep(for: .milliseconds(280))
+            if !followsBottom {
+                followsBottom = true
+                perform(animated: false)
+            }
         }
     }
 
     private func scrollToInitialTarget(with proxy: ScrollViewProxy) {
+        // A saved position still being looked for: stay hidden and wait for
+        // it rather than show the bottom first.
+        if store.selectedThread == nil, store.isPositionPending, !restoresPosition { return }
         guard let targetID = activeInitialScrollMessageID else { return }
         let signature = initialScrollSignature
         guard appliedScrollSignature != signature else { return }
         appliedScrollSignature = signature
 
+        if restoresPosition {
+            // Where the reader left off: that message at the bottom edge, as
+            // it was. Placed while the transcript is still invisible, and
+            // again over the next frames as the lazy rows around it are
+            // measured; only then shown. After that it is held in place
+            // through content-size changes (`transcriptContentHeight`) until
+            // the reader scrolls.
+            restoreAnchorID = targetID
+            isAtBottom = false
+            followsBottom = false
+            proxy.scrollTo(targetID, anchor: .bottom)
+            Task {
+                for delay in [16, 34, 60, 120] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    guard restoreAnchorID == targetID else { break }
+                    proxy.scrollTo(targetID, anchor: .bottom)
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+                isPositioned = true
+            }
+            return
+        }
         // An unread marker is a place in the middle of the transcript, so it
         // gets centred. Otherwise the target *is* the newest message, and the
         // gap strip is what to align — aiming at the bubble put it flush
         // against the input bar on open.
-        guard activeInitialScrollIsUnread else {
+        if activeInitialScrollIsUnread {
+            proxy.scrollTo(targetID, anchor: .center)
+        } else {
             scrollToBottom(with: proxy, animated: false)
-            return
         }
-
-        DispatchQueue.main.async {
-            withAnimation(.easeOut(duration: 0.18)) {
-                proxy.scrollTo(targetID, anchor: .center)
+        guard !isPositioned else { return }
+        Task {
+            for delay in [16, 34, 60, 120] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                if activeInitialScrollIsUnread {
+                    proxy.scrollTo(targetID, anchor: .center)
+                } else {
+                    proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                }
             }
+            try? await Task.sleep(for: .milliseconds(16))
+            isPositioned = true
         }
     }
 }
@@ -2625,7 +2888,11 @@ private struct ChatMessageBubble: View {
                     quoteStrip(quoted)
                 }
 
-                if !message.text.isEmpty || !message.content.isEmpty {
+                if let jumbo = ChatJumboEmoji(message: message) {
+                    // Only emoji (up to three): drawn large on their own,
+                    // without a bubble, as chat apps do.
+                    jumbo
+                } else if !message.text.isEmpty || !message.content.isEmpty {
                     ChatMessageContentView(message: message)
                         .padding(.horizontal, 13)
                         .padding(.vertical, 10)
@@ -2842,6 +3109,91 @@ private struct ChatMessageBubble: View {
     }
 }
 
+/// A message that is only emoji — one to three, Unicode or the site's
+/// emoji images, whitespace aside — drawn large without a bubble: 48pt for
+/// one, 36pt for two or three. Sized to the emoji themselves.
+private struct ChatJumboEmoji: View {
+    enum Glyphs {
+        case text(String, count: Int)
+        case images([ChatEmojiImage])
+    }
+    let glyphs: Glyphs
+
+    init?(message: ChatConversationMessage) {
+        var images: [ChatEmojiImage] = []
+        var text = ""
+        for fragment in message.content {
+            switch fragment.kind {
+            case .emojiImage(let emoji): images.append(emoji)
+            case .text(let value): text += value
+            case .lineBreak: text += " "
+            }
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !images.isEmpty {
+            // Images with nothing else around them.
+            guard trimmed.isEmpty, images.count <= 3 else { return nil }
+            glyphs = .images(images)
+            return
+        }
+        let plain = (message.content.isEmpty ? message.text : text)
+            .filter { !$0.isWhitespace }
+        guard !plain.isEmpty, plain.count <= 3, plain.allSatisfy(\.isEmojiGlyph) else { return nil }
+        glyphs = .text(plain, count: plain.count)
+    }
+
+    private var count: Int {
+        switch glyphs {
+        case .text(_, let count): count
+        case .images(let images): images.count
+        }
+    }
+
+    private var size: CGFloat { count == 1 ? 48 : 36 }
+
+    var body: some View {
+        switch glyphs {
+        case .text(let value, _):
+            Text(value)
+                .font(.system(size: size))
+                .fixedSize()
+                .accessibilityLabel(value)
+        case .images(let images):
+            HStack(spacing: 4) {
+                ForEach(Array(images.enumerated()), id: \.offset) { _, emoji in
+                    CachedRemoteImage(url: emoji.url) { image in
+                        image.resizable().scaledToFit()
+                    } placeholder: {
+                        Text(emoji.shortcode)
+                            .font(Theme.body(13, weight: .medium))
+                            .foregroundStyle(Theme.textMuted)
+                    }
+                    .frame(width: width(of: emoji), height: size)
+                    .accessibilityLabel(emoji.shortcode)
+                }
+            }
+            .fixedSize()
+        }
+    }
+
+    private func width(of emoji: ChatEmojiImage) -> CGFloat {
+        guard let w = emoji.width, let h = emoji.height, w > 0, h > 0 else { return size }
+        return min(size * 2.5, max(size * 0.6, size * CGFloat(w) / CGFloat(h)))
+    }
+}
+
+private extension Character {
+    /// One emoji as the reader sees it: a presentation emoji, a text-style
+    /// one made emoji by a variation selector, keycaps, flags, ZWJ families
+    /// and skin tones — each one `Character`. A bare digit or `#` is not.
+    var isEmojiGlyph: Bool {
+        let scalars = unicodeScalars
+        guard let first = scalars.first else { return false }
+        if scalars.contains(where: { $0.properties.isEmojiPresentation }) { return true }
+        return first.properties.isEmoji && scalars.count > 1
+    }
+}
+
 private struct ChatMessageContentView: View {
     let message: ChatConversationMessage
 
@@ -2874,7 +3226,7 @@ private struct ChatInlineContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                FlowLayout(spacing: 0) {
+                FlowLayout(spacing: 0, hugsContent: true) {
                     ForEach(displayItems(for: line)) { item in
                         content(for: item)
                     }
@@ -3298,5 +3650,17 @@ private struct ChatMessageEditSheet: View {
     }
 }
 
+/// Row frames in the chat transcript's viewport (`frame(in: .scrollView)`).
+private final class ChatRowFrames {
+    var frames: [Int: CGRect] = [:]
+    var viewport: CGFloat = 0
 
-
+    /// The lowest message that is at least partly on screen.
+    func bottomMostVisible() -> Int? {
+        guard viewport > 0 else { return nil }
+        return frames
+            .filter { $0.value.maxY > 0 && $0.value.minY < viewport }
+            .max { $0.value.minY < $1.value.minY }?
+            .key
+    }
+}

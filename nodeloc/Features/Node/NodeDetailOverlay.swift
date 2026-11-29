@@ -1270,6 +1270,10 @@ struct NodeTopicRow: View {
                 tagBadges
             }
 
+            if let special = post.special {
+                FeedSpecialStrip(special: special, onOpen: onTap)
+            }
+
             if let videoURL = post.videoURL {
                 FeedVideoTile(url: videoURL, posterURL: post.videoPosterURL ?? post.imageURL, duration: post.videoDuration, knownAspect: post.videoAspect, onTap: onMediaTap)
             } else if post.media.count > 1 {
@@ -1337,6 +1341,11 @@ struct NodeTopicRow: View {
                 }
             }
             .padding(.top, 4)
+
+            if let special = post.special {
+                FeedSpecialStrip(special: special, onOpen: onTap)
+                    .padding(.top, 8)
+            }
 
             if mode == .card {
                 Group {

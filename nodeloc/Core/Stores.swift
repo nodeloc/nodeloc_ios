@@ -4588,6 +4588,24 @@ final class ChatConversationStore {
     var threadMessages: [ChatConversationMessage] = []
     var channelInitialScrollMessageID: Int?
     var channelInitialScrollIsUnread = false
+    /// The initial target is where the reader left off (`ChatReadingPosition`):
+    /// put it at the bottom of the view, without animation.
+    var channelInitialScrollRestores = false
+    /// A saved position that isn't on the first page shown yet: the
+    /// transcript stays hidden until it is found (or given up on), so it
+    /// doesn't appear at the bottom and then jump.
+    var isPositionPending = false
+    /// The server's read marker when the conversation opened (before this
+    /// visit marked it read), and the lowest message the reader has had on
+    /// screen since. Unread is what's after both, from others: what was
+    /// unread on the server or arrived live, and not yet scrolled past.
+    var lastReadMessageID: Int?
+    var seenUpToID = 0
+    var unreadBelowCount: Int {
+        guard let lastRead = lastReadMessageID else { return 0 }
+        let floor = max(lastRead, seenUpToID)
+        return messages.filter { $0.id > floor && !$0.isMine }.count
+    }
     var threadInitialScrollMessageID: Int?
     var threadInitialScrollIsUnread = false
     var isLoading = false
@@ -4732,6 +4750,11 @@ final class ChatConversationStore {
         // the fetch below only reconciles. Skipped when jumping to a specific
         // message, which the stored page may not contain.
         var showedCache = false
+        // Also with unread messages: the first unread comes with the live
+        // page, and placing at the stored page's bottom first would jump.
+        isPositionPending = channelTargetMessageID == nil
+            && (ChatReadingPosition.saved(channelID: chat.id) != nil || chat.unread)
+        defer { isPositionPending = false }
         if channelTargetMessageID == nil,
            let cached = try? await ChatStorage.shared.page(channelID: chat.id),
            let response = Self.decodeSnapshot(cached) {
@@ -4739,6 +4762,9 @@ final class ChatConversationStore {
             channelInitialScrollMessageID = messages.last?.id
             channelInitialScrollIsUnread = false
             showedCache = !messages.isEmpty
+            // Straight to where the reader left off when the stored page has
+            // it, so the transcript doesn't open at the bottom and then jump.
+            if applyRestoredPosition(channelID: chat.id) { isPositionPending = false }
         }
 
         isLoading = !showedCache
@@ -4751,6 +4777,8 @@ final class ChatConversationStore {
             )
             guard loadedChannelID == chat.id else { return }
             applyChannelMessages(ChatMessageMapper.messages(from: response))
+            lastReadMessageID = response.meta?.lastReadId
+            seenUpToID = 0
             if channelTargetMessageID == nil {
                 try? await ChatStorage.shared.absorb(rawPage: raw, channelID: chat.id)
             }
@@ -4762,6 +4790,10 @@ final class ChatConversationStore {
             )
             channelInitialScrollMessageID = target.messageID
             channelInitialScrollIsUnread = target.isUnread
+            channelInitialScrollRestores = false
+            if channelTargetMessageID == nil {
+                await restorePosition(channelID: chat.id)
+            }
         } catch {
             // With a cached copy on screen, fail quietly — the live loop or
             // the next open reconciles.
@@ -5523,6 +5555,42 @@ final class ChatConversationStore {
         return try? decoder.decode(ChatMessagesResponse.self, from: data)
     }
 
+
+    // MARK: Reading position
+
+    /// Where the reader left this conversation, when it's on the page: it
+    /// becomes the initial target. False when there's nothing stored, or the
+    /// stored message isn't loaded.
+    @discardableResult
+    private func applyRestoredPosition(channelID: Int) -> Bool {
+        guard let saved = ChatReadingPosition.saved(channelID: channelID),
+              messages.contains(where: { $0.id == saved }) else { return false }
+        channelInitialScrollMessageID = saved
+        channelInitialScrollIsUnread = false
+        channelInitialScrollRestores = true
+        return true
+    }
+
+    /// After the live page: restore the stored position, paging back a few
+    /// pages if it is older than the page. A message that's gone (deleted, or
+    /// further back than that) falls back to the server's marker, which the
+    /// caller already set — first unread, else the bottom.
+    private func restorePosition(channelID: Int) async {
+        guard let saved = ChatReadingPosition.saved(channelID: channelID) else { return }
+        if applyRestoredPosition(channelID: channelID) { return }
+        guard let oldest = messages.first(where: { $0.id > 0 })?.id, saved < oldest else {
+            // Newer than the page, or a gap: it no longer exists here.
+            ChatReadingPosition.save(nil, channelID: channelID)
+            return
+        }
+        for _ in 0..<4 where hasMoreHistory {
+            await loadOlderMessages(channelID: channelID)
+            guard loadedChannelID == channelID else { return }
+            if applyRestoredPosition(channelID: channelID) { return }
+            if let first = messages.first(where: { $0.id > 0 })?.id, first < saved { break }
+        }
+        ChatReadingPosition.save(nil, channelID: channelID)
+    }
 
     private func initialScrollTarget(
         for messages: [ChatConversationMessage],
@@ -6433,5 +6501,30 @@ private final class TimeoutGate {
         guard isOpen else { return false }
         isOpen = false
         return true
+    }
+}
+
+/// Where the reader left each conversation: the bottom-most message on
+/// screen when they left it, per account and channel. Nothing is stored
+/// while they're at the newest message, so those open at the bottom.
+enum ChatReadingPosition {
+    private static func key(_ channelID: Int) -> String? {
+        guard let user = DiscourseAuth.shared.username?.lowercased(), !user.isEmpty else { return nil }
+        return "chat.position.\(user).\(channelID)"
+    }
+
+    @MainActor static func saved(channelID: Int) -> Int? {
+        guard let key = key(channelID) else { return nil }
+        let value = UserDefaults.standard.integer(forKey: key)
+        return value > 0 ? value : nil
+    }
+
+    @MainActor static func save(_ messageID: Int?, channelID: Int) {
+        guard let key = key(channelID) else { return }
+        if let messageID, messageID > 0 {
+            UserDefaults.standard.set(messageID, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 }

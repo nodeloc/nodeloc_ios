@@ -374,6 +374,11 @@ struct FeedTopicRowContent: View {
             }
             .padding(.top, 4)
 
+            if let special = post.special {
+                FeedSpecialStrip(special: special, onOpen: onTap)
+                    .padding(.top, 8)
+            }
+
             FeedRowActions(post: post, onComments: onTap, onRepost: onRepost)
                 .padding(.top, 2)
 

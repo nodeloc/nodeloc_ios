@@ -2,7 +2,8 @@
 //  MentionAutocomplete.swift
 //  nodeloc
 //
-//  @user and #node/#tag completion, the same two triggers the web composer has.
+//  @user, #tag and $node completion, the web composer's three triggers
+//  (backend docs/specs/content.md 引用): `@用户名`, `#标签名`, `$节点地址`.
 //
 
 import Foundation
@@ -12,8 +13,10 @@ struct MentionToken: Equatable {
     enum Kind: Equatable {
         /// `@` — people.
         case user
-        /// `#` — nodes and tags, which share one trigger on the web too.
-        case reference
+        /// `#` — tags.
+        case tag
+        /// `$` — nodes, written by address and shown as n/address.
+        case node
     }
 
     let kind: Kind
@@ -45,19 +48,19 @@ enum MentionScanner {
             let previous = text.index(before: index)
             let character = text[previous]
 
-            if character == "@" || character == "#" {
-                // A trigger only counts at the start of a word. Without this,
-                // an email address or a C# in prose would open the popup.
-                let beforeTrigger = previous > text.startIndex ? text[text.index(before: previous)] : " "
-                guard beforeTrigger.isWhitespace || beforeTrigger.isNewline
-                        || "([{【（\"'".contains(beforeTrigger) else { return nil }
+            if character == "@" || character == "#" || character == "$" {
+                // A trigger counts at the start of a line or after whitespace
+                // or punctuation — not after a letter, digit or `_ @ # $`, so
+                // an email address, C#, an amount or a URL anchor doesn't
+                // open the popup (the server's rule too).
+                if previous > text.startIndex {
+                    let before = text[text.index(before: previous)]
+                    if before.isLetter || before.isNumber || "_@#$".contains(before) { return nil }
+                }
 
                 let query = String(text[text.index(after: previous)..<caret])
-                return MentionToken(
-                    kind: character == "@" ? .user : .reference,
-                    query: query,
-                    range: previous..<caret
-                )
+                let kind: MentionToken.Kind = character == "@" ? .user : (character == "#" ? .tag : .node)
+                return MentionToken(kind: kind, query: query, range: previous..<caret)
             }
 
             // Whitespace ends the search: the caret isn't in a token.
@@ -171,27 +174,29 @@ final class MentionAutocompleteStore {
                 )
             }
 
-        case .reference:
-            // Nodes come from the catalog already in memory — no request for
-            // something the app has — and tags from their own endpoint.
-            let nodes = await NodeCatalog.shared.matching(token.query, limit: 4)
-            async let tagCall = try? client.searchTags(term: token.query, limit: 4)
-            let tags = (await tagCall)?.results ?? []
+        case .node:
+            // From the catalog already in memory: no request for something
+            // the app has.
+            let nodes = await NodeCatalog.shared.matching(token.query, limit: 6)
             guard currentKey == key else { return }
-
             suggestions = nodes.map { node in
                 MentionSuggestion(
                     kind: .node,
-                    insertText: "#\(node.slug)",
+                    insertText: "$\(node.slug)",
                     title: node.name,
                     subtitle: "n/\(node.slug)",
                     colorHex: node.colorHex
                 )
-            } + tags.compactMap { tag in
+            }
+
+        case .tag:
+            let tags = (try? await client.searchTags(term: token.query, limit: 6))?.results ?? []
+            guard currentKey == key else { return }
+            suggestions = tags.compactMap { tag in
                 guard let name = tag.name ?? tag.text else { return nil }
                 return MentionSuggestion(
                     kind: .tag,
-                    insertText: "#\(tag.slug ?? name)",
+                    insertText: "#\(name)",
                     title: name,
                     subtitle: tag.count.map { AppString("\($0) 个话题") }
                 )

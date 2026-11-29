@@ -158,6 +158,12 @@ enum DiscourseShape {
         // here", which is different from "no reports".
         if let reports = topic.reportCount { object["report_count"] = reports }
         if let item = topic.reviewItemId { object["review_item_id"] = item }
+        if let special = topic.special {
+            var entry: Object = ["kind": special.kind]
+            if let status = special.status { entry["status"] = status }
+            if let at = special.at { entry["at"] = at }
+            object["special"] = entry
+        }
         return object
     }
 
@@ -284,6 +290,12 @@ enum DiscourseShape {
         }
         if let reports = post.reportCount { object["report_count"] = reports }
         if let item = post.reviewItemId { object["review_item_id"] = item }
+        if let source = post.sourceLocale { object["source_locale"] = source }
+        if let name = post.sourceName { object["source_name"] = name }
+        if post.translated == true, let original = post.originalHtml {
+            object["translated"] = true
+            object["original_cooked"] = NodelocMarkup.cooked(original)
+        }
         if let group = post.authorGroup {
             object["flair_name"] = group.label ?? group.name
         }
@@ -344,6 +356,8 @@ enum DiscourseShape {
         var object: Object = [
             "id": topic.id,
             "title": topic.title,
+            "title_translated": topic.titleTranslated ?? false,
+            "original_title": value(topic.originalTitle),
             "slug": "topic",
             "posts_count": (topic.replyCount ?? 0) + 1,
             "like_count": max(topic.voteScore ?? 0, 0),
@@ -859,6 +873,9 @@ enum DiscourseShape {
             "meta": [
                 "can_load_more_past": page.nextBefore != nil,
                 "can_load_more_future": false,
+                // Where the reader had read to before this fetch (newest page
+                // only), for the unread count.
+                "last_read_id": value(page.lastReadId),
             ] as Object,
         ]
     }

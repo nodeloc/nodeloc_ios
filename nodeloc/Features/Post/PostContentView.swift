@@ -349,6 +349,7 @@ private extension AttributedString {
 /// Renders a whole post body. `pollProvider` supplies the poll matching a
 /// `pollPlaceholder`, so polls stay at their authored position in the text.
 struct PostContentView: View {
+    @Environment(\.postImageThumbnails) private var thumbnails
     let content: PostContent
     var metrics: PostTextMetrics = .body
     var onImageTap: ((PostImage) -> Void)?
@@ -368,19 +369,31 @@ struct PostContentView: View {
             // Keyed by position, not `PostBlock.id`: a body never reorders, and
             // that id is built from the block's text on every diff — and isn't
             // unique (two paragraphs that start alike collide).
-            ForEach(Array(content.blocks.enumerated()), id: \.offset) { _, block in
-                PostBlockView(
-                    block: block,
-                    metrics: metrics,
-                    onImageTap: onImageTap,
-                    pollProvider: pollProvider,
-                    onBackgroundTap: onBackgroundTap
-                )
-                .contentShape(Rectangle())
-                .gesture(
-                    TapGesture().onEnded { onBackgroundTap?() },
-                    isEnabled: onBackgroundTap != nil && !block.containsReference
-                )
+            ForEach(Array(groupedBlocks.enumerated()), id: \.offset) { _, item in
+                switch item {
+                case .block(let block):
+                    PostBlockView(
+                        block: block,
+                        metrics: metrics,
+                        onImageTap: onImageTap,
+                        pollProvider: pollProvider,
+                        onBackgroundTap: onBackgroundTap
+                    )
+                    .contentShape(Rectangle())
+                    .gesture(
+                        TapGesture().onEnded { onBackgroundTap?() },
+                        isEnabled: onBackgroundTap != nil && !block.containsReference
+                    )
+                case .thumbnails(let images):
+                    // A run of pictures in a reply: a wrapping grid of
+                    // thumbnails rather than one full-width image per row.
+                    FlowLayout(spacing: 6, hugsContent: true) {
+                        ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                            PostImageView(image: image) { onImageTap?(image) }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         // Through the environment rather than a parameter: videos can be nested
@@ -390,6 +403,29 @@ struct PostContentView: View {
         // Final backstop: user content can always surprise us, and one wide
         // block shouldn't be able to shift the whole screen sideways.
         .clampedToWidth()
+    }
+
+    private enum Item {
+        case block(PostBlock)
+        case thumbnails([PostImage])
+    }
+
+    /// In thumbnail mode, consecutive pictures (not stickers) become one grid.
+    private var groupedBlocks: [Item] {
+        guard thumbnails else { return content.blocks.map(Item.block) }
+        var items: [Item] = []
+        for block in content.blocks {
+            if case .image(let image) = block, !PostImageView.isSticker(image) {
+                if case .thumbnails(let run) = items.last {
+                    items[items.count - 1] = .thumbnails(run + [image])
+                } else {
+                    items.append(.thumbnails([image]))
+                }
+            } else {
+                items.append(.block(block))
+            }
+        }
+        return items
     }
 }
 
@@ -467,6 +503,19 @@ private struct MediaAutoplayKey: EnvironmentKey {
 /// first post; replies leave it off.
 private struct PostTextSelectableKey: EnvironmentKey {
     static let defaultValue = false
+}
+
+/// Replies show their pictures as small square thumbnails (tap to open the
+/// viewer); the first post keeps them full width. Stickers stay as they are.
+private struct PostImageThumbnailsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var postImageThumbnails: Bool {
+        get { self[PostImageThumbnailsKey.self] }
+        set { self[PostImageThumbnailsKey.self] = newValue }
+    }
 }
 
 /// Actions the full-screen chrome invokes that the player can't perform itself.
@@ -661,15 +710,60 @@ struct PostImageView: View {
         return CGFloat(width)
     }
 
-    private var isSticker: Bool {
-        guard let declaredWidth else { return false }
-        return declaredWidth <= Self.stickerWidth
+    private var isSticker: Bool { Self.isSticker(image) }
+
+    static func isSticker(_ image: PostImage) -> Bool {
+        guard let width = image.width, width > 0 else { return false }
+        return CGFloat(width) <= stickerWidth
     }
 
+    @Environment(\.postImageThumbnails) private var thumbnails
+    static let thumbnailSide: CGFloat = 112
+
     var body: some View {
+        if thumbnails, !isSticker {
+            thumbnail
+        } else {
+            fullImage
+        }
+    }
+
+    /// A reply's picture: a square crop; the viewer shows it whole.
+    private var thumbnail: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return CachedRemoteImage(url: resolvedURL) { loaded in
+            loaded.resizable().scaledToFill()
+        } placeholder: {
+            Theme.hover.overlay {
+                Image(systemName: "photo")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.textFaint)
+            }
+        }
+        .frame(width: Self.thumbnailSide, height: Self.thumbnailSide)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
+        .overlay(alignment: .bottomTrailing) {
+            if isGIF {
+                Text("GIF")
+                    .font(Theme.body(9, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .padding(5)
+            }
+        }
+        .contentShape(shape)
+        .onTapGesture(perform: onTap)
+        .accessibilityLabel(image.alt ?? AppString("图片"))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var fullImage: some View {
         let shape = RoundedRectangle(cornerRadius: isSticker ? 4 : 10, style: .continuous)
 
-        Group {
+        return Group {
             if isGIF, let url = resolvedURL {
                 // GIFs must animate — CachedRemoteImage decodes a single frame.
                 AnimatedGIFView(url: url)
