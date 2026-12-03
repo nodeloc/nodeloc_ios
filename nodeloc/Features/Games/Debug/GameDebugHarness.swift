@@ -214,6 +214,10 @@ final class StubGameBackend: GameBackend {
         await latency()
         return GameOrderConfirmation(status: "paid", orderId: id)
     }
+
+    func clearData(slug: String) async throws {
+        await latency()
+    }
 }
 
 // MARK: - Zip writer

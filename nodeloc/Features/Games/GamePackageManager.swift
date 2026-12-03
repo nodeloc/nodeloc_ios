@@ -12,10 +12,10 @@
 //  Packages live in Application Support/Games/{id}/{build}/, excluded from
 //  backup — not Caches, which the system may empty under a running game.
 //
-//  P1 scope: downloads happen when the game is opened, in the foreground, and
-//  a new build replaces the old one before the game starts. Background and
-//  Wi-Fi prewarm downloads, Range resume and "switch on next launch" are left
-//  for later (§4.2/§4.3).
+//  Downloads resume where they stopped (`GameDownloader`). A prewarm
+//  (`GamePrewarmer`, §4.3) fetches a new build over Wi-Fi in the background
+//  and installs it beside the one in use; it becomes current the next time
+//  the game is opened, never under a running game (§4.2).
 //
 
 import CryptoKit
@@ -40,6 +40,8 @@ protocol GameBackend: AnyObject {
     func communityBalance() async throws -> Int
     func order(token: String) async throws -> GameOrder
     func confirmOrder(id: String) async throws -> GameOrderConfirmation
+    /// 清除本游戏数据's server half: cloud save and grants.
+    func clearData(slug: String) async throws
     /// Debug packages may be unsigned; the live backend never allows that.
     var allowsUnsignedPackages: Bool { get }
 }
@@ -58,6 +60,7 @@ final class LiveGameBackend: GameBackend {
     func communityBalance() async throws -> Int { try await client.communityEnergyBalance() }
     func order(token: String) async throws -> GameOrder { try await client.gameOrder(token: token) }
     func confirmOrder(id: String) async throws -> GameOrderConfirmation { try await client.confirmGameOrder(id: id) }
+    func clearData(slug: String) async throws { try await client.clearGameData(slug: slug) }
     var allowsUnsignedPackages: Bool { false }
 }
 
@@ -82,6 +85,12 @@ final class GamePackageManager {
         /// The installed manifest's orientation, so the container can turn
         /// before the package is opened.
         var orientation: String?
+        /// A newer build a prewarm installed beside `build`; it becomes
+        /// current at the next launch.
+        var pendingBuild: Int?
+        var pendingBytes: Int?
+        var pendingOrientation: String?
+        var pendingVersion: String?
     }
 
     let root: URL
@@ -89,6 +98,9 @@ final class GamePackageManager {
     private var indexURL: URL { root.appending(path: "index.json") }
     /// Games open right now; never evicted.
     private(set) var running: Set<String> = []
+    /// Background downloads in flight, by slug. Opening the game cancels its
+    /// prewarm (keeping the resume data) and downloads in the foreground.
+    private var prewarms: [String: Task<Void, Never>] = [:]
 
     private init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -121,6 +133,11 @@ final class GamePackageManager {
         progress: @escaping @MainActor (GamePreparePhase) -> Void
     ) async throws -> Prepared {
         progress(.checking)
+        if let prewarm = prewarms.removeValue(forKey: slug) {
+            prewarm.cancel()
+            await prewarm.value
+        }
+        promotePendingBuild(slug)
         let record = index[slug]
         var release: GameRelease?
         do {
@@ -159,18 +176,10 @@ final class GamePackageManager {
             return Prepared(package: package, release: release)
         }
 
-        let archive = try await download(release, progress: progress)
+        let archive = try await download(release, wifiOnly: false, progress: progress)
         defer { try? FileManager.default.removeItem(at: archive) }
         progress(.verifying)
-        let keys = GameSignature.platformPublicKeys + Self.extraTrustedKeys
-        let root = self.root
-        let allowUnsigned = backend.allowsUnsignedPackages
-        let installed = try await Task.detached(priority: .userInitiated) {
-            try Self.install(
-                archive: archive, expectedSHA: release.sha256, gameID: slug, build: release.build,
-                root: root, keys: keys, allowUnsigned: allowUnsigned
-            )
-        }.value
+        let installed = try await install(archive: archive, release: release, slug: slug, allowUnsigned: backend.allowsUnsignedPackages)
 
         // The new build is in place; older ones of this game go.
         removeBuilds(of: slug, except: release.build)
@@ -186,6 +195,100 @@ final class GamePackageManager {
         return Prepared(package: installed.package, release: release)
     }
 
+    // MARK: Prewarm
+
+    /// §4.3: brings `slug` up to the server's current build in the background
+    /// — Wi-Fi only, never touching the build a running game uses. A build
+    /// installed this way becomes current at the next launch.
+    func prewarm(slug: String, backend: GameBackend) {
+        guard prewarms[slug] == nil else { return }
+        prewarms[slug] = Task { [weak self] in
+            await self?.runPrewarm(slug: slug, backend: backend)
+            self?.prewarms[slug] = nil
+        }
+    }
+
+    var isPrewarming: Bool { !prewarms.isEmpty }
+
+    private func runPrewarm(slug: String, backend: GameBackend) async {
+        let record = index[slug]
+        guard let fetch = try? await backend.manifest(slug: slug, etag: installedBuildExists(slug) ? record?.etag : nil),
+              !Task.isCancelled
+        else { return }
+        let release: GameRelease
+        switch fetch {
+        case .fresh(let fresh, let raw, let etag):
+            release = fresh
+            // Only remember the response once its build is on disk, so a 304
+            // never points at a build that isn't.
+            if index[slug]?.build == fresh.build {
+                index[slug]?.etag = etag
+                index[slug]?.release = raw
+            }
+        case .notModified:
+            return
+        }
+        if release.killed == true { return }
+        if release.isRevoked {
+            if !running.contains(slug) { remove(slug) }
+            return
+        }
+        if let minimum = release.minClient?["ios"], Self.isVersion(DiscourseConfig.appVersion, olderThan: minimum) { return }
+        if index[slug]?.build == release.build || index[slug]?.pendingBuild == release.build { return }
+
+        guard let archive = try? await download(release, wifiOnly: true, progress: { _ in }) else { return }
+        defer { try? FileManager.default.removeItem(at: archive) }
+        guard !Task.isCancelled,
+              let installed = try? await install(archive: archive, release: release, slug: slug, allowUnsigned: backend.allowsUnsignedPackages)
+        else { return }
+
+        if var current = index[slug], current.build > 0, current.build != release.build {
+            // Beside the build in use; switched at the next launch.
+            if let old = current.pendingBuild, old != release.build {
+                try? FileManager.default.removeItem(at: buildDirectory(slug, old))
+            }
+            current.pendingBuild = release.build
+            current.pendingBytes = installed.bytes
+            current.pendingOrientation = installed.package.manifest.orientation
+            current.pendingVersion = release.version
+            index[slug] = current
+        } else {
+            index[slug] = Record(
+                build: release.build, version: release.version, lastLaunch: index[slug]?.lastLaunch ?? .distantPast,
+                bytes: installed.bytes, etag: nil, release: nil,
+                orientation: installed.package.manifest.orientation
+            )
+        }
+        save()
+        trim()
+    }
+
+    /// Makes a prewarmed build current. Only at launch, so never mid-game.
+    private func promotePendingBuild(_ slug: String) {
+        guard var record = index[slug], let pending = record.pendingBuild else { return }
+        guard FileManager.default.fileExists(atPath: buildDirectory(slug, pending).path) else {
+            record.pendingBuild = nil
+            index[slug] = record
+            save()
+            return
+        }
+        let old = record.build
+        record.build = pending
+        record.bytes = record.pendingBytes ?? record.bytes
+        record.orientation = record.pendingOrientation ?? record.orientation
+        record.version = record.pendingVersion ?? record.version
+        record.pendingVersion = nil
+        record.pendingBuild = nil
+        record.pendingBytes = nil
+        record.pendingOrientation = nil
+        // The ETag and response cached were for the old build.
+        record.etag = nil
+        record.release = nil
+        index[slug] = record
+        save()
+        if old != pending { try? FileManager.default.removeItem(at: buildDirectory(slug, old)) }
+    }
+
     func markRunning(_ slug: String, _ isRunning: Bool) {
         if isRunning { running.insert(slug) } else { running.remove(slug) }
     }
@@ -193,19 +296,31 @@ final class GamePackageManager {
     /// Deletes one game's files (revoked build, 清除本游戏数据 does not call
     /// this — that clears the web data, not the package).
     func remove(_ slug: String) {
+        prewarms.removeValue(forKey: slug)?.cancel()
         try? FileManager.default.removeItem(at: root.appending(path: slug, directoryHint: .isDirectory))
         index[slug] = nil
         save()
     }
 
-    /// For a future 设置 › 游戏缓存 entry: everything not running.
+    /// 设置 › 游戏缓存: everything not running, and partial downloads.
     func removeAll() {
         for slug in index.keys where !running.contains(slug) { remove(slug) }
+        try? FileManager.default.removeItem(at: GameDownloader.resumeDirectory(root: root))
     }
 
-    func cachedOrientation(_ slug: String) -> String? { index[slug]?.orientation }
+    func cachedOrientation(_ slug: String) -> String? {
+        index[slug].map { $0.pendingOrientation ?? $0.orientation } ?? nil
+    }
 
-    var totalBytes: Int { index.values.reduce(0) { $0 + $1.bytes } }
+    var totalBytes: Int { index.values.reduce(0) { $0 + $1.bytes + ($1.pendingBytes ?? 0) } }
+
+    /// Installed games, most recently launched first, for 设置 › 游戏缓存
+    /// and the prewarm list.
+    var installed: [(slug: String, record: Record)] {
+        index.filter { $0.value.build > 0 }
+            .sorted { $0.value.lastLaunch > $1.value.lastLaunch }
+            .map { ($0.key, $0.value) }
+    }
 
     #if DEBUG
     /// Keys a debug harness signed its own package with, trusted alongside
@@ -244,7 +359,7 @@ final class GamePackageManager {
         }.value
     }
 
-    private func download(_ release: GameRelease, progress: @escaping @MainActor (GamePreparePhase) -> Void) async throws -> URL {
+    private func download(_ release: GameRelease, wifiOnly: Bool, progress: @escaping @MainActor (GamePreparePhase) -> Void) async throws -> URL {
         guard let source = URL(string: release.url) else { throw GamePackageError.download }
         let target = FileManager.default.temporaryDirectory.appending(path: "game-\(UUID().uuidString).nlgame")
         progress(.downloading(0))
@@ -254,24 +369,27 @@ final class GamePackageManager {
             progress(.downloading(1))
             return target
         }
-        let delegate = GameDownloadDelegate { fraction in
-            Task { @MainActor in progress(.downloading(fraction)) }
-        }
+        let request = GameDownloader.Request(source: source, key: release.sha256.lowercased(), target: target, wifiOnly: wifiOnly)
         do {
-            // The games CDN is public and must never see forum cookies, so this
-            // is the plain shared session rather than `NodelocHTTP`'s.
-            let (location, response) = try await URLSession.shared.download(from: source, delegate: delegate)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                throw GamePackageError.download
+            try await GameDownloader.download(request, root: root) { fraction in
+                Task { @MainActor in progress(.downloading(fraction)) }
             }
-            try FileManager.default.moveItem(at: location, to: target)
-        } catch let error as GamePackageError {
-            throw error
         } catch {
             throw GamePackageError.download
         }
         progress(.downloading(1))
         return target
+    }
+
+    private func install(archive: URL, release: GameRelease, slug: String, allowUnsigned: Bool) async throws -> (package: GamePackage, bytes: Int) {
+        let keys = GameSignature.platformPublicKeys + Self.extraTrustedKeys
+        let root = self.root
+        return try await Task.detached(priority: .userInitiated) {
+            try Self.install(
+                archive: archive, expectedSHA: release.sha256, gameID: slug, build: release.build,
+                root: root, keys: keys, allowUnsigned: allowUnsigned
+            )
+        }.value
     }
 
     private func removeBuilds(of slug: String, except build: Int) {
@@ -413,21 +531,4 @@ final class GamePackageManager {
         }
         return false
     }
-}
-
-/// Reports download progress; the async `download(from:delegate:)` does the
-/// rest.
-nonisolated private final class GameDownloadDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
-    private let onProgress: @Sendable (Double) -> Void
-
-    init(onProgress: @escaping @Sendable (Double) -> Void) {
-        self.onProgress = onProgress
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        onProgress(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }
