@@ -1,0 +1,346 @@
+//
+//  GameSession.swift
+//  nodeloc
+//
+//  One run of one game: prepares the package, owns the web view, the bridge
+//  and its modules, and the state the container draws — loading screen, exit
+//  guard, native confirmation sheets, toasts
+//  (docs/game-container-design.md §5.1).
+//
+
+import SwiftUI
+import UIKit
+import WebKit
+
+@MainActor
+@Observable
+final class GameSession {
+    enum Phase: Equatable {
+        /// Getting the package ready (manifest, download, verification).
+        case preparing(GamePreparePhase)
+        /// The page is loading; ends at `nl.ready()` or the timeout.
+        case loading
+        case running
+        case failed(String)
+    }
+
+    /// §5.1: the loading screen gives up after this long without `nl.ready()`.
+    static let readyTimeout: Duration = .seconds(15)
+
+    let app: DirectoryApp
+    let backend: GameBackend
+    var slug: String { app.slug }
+
+    private(set) var phase: Phase = .preparing(.checking)
+    private(set) var loadingProgress: Double = 0
+    private(set) var package: GamePackage?
+    private(set) var webView: WKWebView?
+    private(set) var bridge: GameBridge?
+    private(set) var orientation: String?
+
+    // Exit guard (§5.1): while on, leaving asks first.
+    private(set) var exitGuardOn = false
+    private(set) var exitGuardMessage: String?
+    var isConfirmingExit = false
+
+    var toast: String?
+    var externalLink: URL?
+    var paymentPrompt: GamePaymentPrompt?
+    var depositPrompt: GameDepositPrompt?
+    var showsAbout = false
+    var showsFlag = false
+    var isMuted = false
+
+    /// Measured by the container, reported to the game.
+    var capsuleRect: CGRect = .zero
+    var safeArea: UIEdgeInsets = .zero
+    var pixelRatio: CGFloat { presenter?.view.window?.screen.scale ?? presenter?.traitCollection.displayScale ?? 3 }
+
+    /// The hosting controller, for share sheets and dismissal.
+    weak var presenter: UIViewController?
+    /// Asks the hosting controller to apply a new orientation.
+    var onOrientationChange: ((String?) -> Void)?
+    /// Dismisses the container.
+    var onClose: (() -> Void)?
+
+    private var schemeHandler: GameSchemeHandler?
+    private var webDelegate: GameWebViewDelegate?
+    private var audio: GameAudioModule?
+    private var readyTimeout: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
+    private var observers: [NSObjectProtocol] = []
+    private var paymentContinuation: CheckedContinuation<Bool, Never>?
+    private var depositContinuation: CheckedContinuation<Int?, Never>?
+    private var isClosed = false
+
+    init(app: DirectoryApp, backend: GameBackend) {
+        self.app = app
+        self.backend = backend
+        self.orientation = GamePackageManager.shared.cachedOrientation(app.slug)
+    }
+
+    var background: Color {
+        package?.manifest.background.flatMap(Color.init(cssHex:)) ?? Color(hex: 0x0B0F0E)
+    }
+
+    var showsLoadingScreen: Bool { phase != .running }
+
+    // MARK: Start
+
+    func start() {
+        guard !isClosed else { return }
+        GamePackageManager.shared.markRunning(slug, true)
+        observeApp()
+        Task { await prepare() }
+    }
+
+    func retry() {
+        if package != nil, webView != nil {
+            loadEntry()
+        } else {
+            Task { await prepare() }
+        }
+    }
+
+    private func prepare() async {
+        phase = .preparing(.checking)
+        do {
+            let prepared = try await GamePackageManager.shared.prepare(slug: slug, backend: backend) { [weak self] step in
+                self?.phase = .preparing(step)
+            }
+            guard !isClosed else { return }
+            install(prepared)
+        } catch let error as GamePackageError {
+            phase = .failed(error.message)
+        } catch {
+            phase = .failed(GamePackageError.network.message)
+        }
+    }
+
+    private func install(_ prepared: GamePackageManager.Prepared) {
+        let package = prepared.package
+        self.package = package
+        orientation = package.manifest.orientation
+        onOrientationChange?(orientation)
+
+        // Declared ∩ approved (§3.2). Without a manifest response (offline
+        // start) only what the package declares and the directory approved.
+        let declared = Set(package.manifest.scopes ?? [])
+        let approved = Set(prepared.release?.approvedScopes ?? app.approvedScopes ?? [])
+        let bridge = GameBridge(gameID: package.gameID, grantedScopes: declared.intersection(approved))
+        let audio = GameAudioModule(package: package)
+        bridge.register(GameSystemModule(session: self))
+        bridge.register(audio)
+        bridge.register(GameHapticsModule())
+        bridge.register(GameAuthModule(session: self))
+        bridge.register(GameEnergyModule(session: self))
+        bridge.register(GameShareModule(session: self))
+        self.bridge = bridge
+        self.audio = audio
+        isMuted = audio.isMuted
+        if bridge.isAllowed("audio.play") { audio.activate() }
+
+        let handler = GameSchemeHandler(package: package)
+        handler.onTamper = { [weak self] path in
+            #if DEBUG
+            print("[Game] \(path) does not match its signed hash")
+            #endif
+            self?.phase = .failed(GamePackageError.fileMismatch(path).message)
+        }
+        let delegate = GameWebViewDelegate(gameID: package.gameID)
+        delegate.session = self
+        schemeHandler = handler
+        webDelegate = delegate
+        #if DEBUG
+        let inspectable = true
+        #else
+        let inspectable = false
+        #endif
+        webView = GameWebViewFactory.make(
+            package: package, schemeHandler: handler, bridge: bridge, delegate: delegate, inspectable: inspectable
+        )
+        loadEntry()
+    }
+
+    private func loadEntry() {
+        guard let webView, let package else { return }
+        bridge?.resetModules()
+        loadingProgress = 0
+        phase = .loading
+        webView.load(URLRequest(url: package.entryURL))
+        readyTimeout?.cancel()
+        readyTimeout = Task { [weak self] in
+            try? await Task.sleep(for: Self.readyTimeout)
+            guard !Task.isCancelled, let self, self.phase == .loading else { return }
+            self.phase = .failed(AppString("加载失败"))
+        }
+    }
+
+    // MARK: From the game
+
+    func markReady() {
+        readyTimeout?.cancel()
+        loadingProgress = 1
+        if phase == .loading || phase.isFailedLoad { phase = .running }
+    }
+
+    func setLoadingProgress(_ value: Double) {
+        loadingProgress = min(max(value, 0), 1)
+    }
+
+    func setExitGuard(_ on: Bool, message: String?) {
+        exitGuardOn = on
+        exitGuardMessage = message.map { String($0.prefix(60)) }
+    }
+
+    func showToast(_ text: String) {
+        toastTask?.cancel()
+        withAnimation(.spring(duration: 0.3)) { toast = text }
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) { self?.toast = nil }
+        }
+    }
+
+    func confirmExternalLink(_ url: URL) {
+        guard externalLink == nil else { return }
+        externalLink = url
+    }
+
+    func askPayment(_ prompt: GamePaymentPrompt) async throws -> Bool {
+        guard paymentContinuation == nil, depositContinuation == nil else {
+            throw GameBridgeError(.rateLimited, "another confirmation is open")
+        }
+        return await withCheckedContinuation { continuation in
+            paymentContinuation = continuation
+            paymentPrompt = prompt
+        }
+    }
+
+    func askDeposit(_ prompt: GameDepositPrompt) async throws -> Int? {
+        guard paymentContinuation == nil, depositContinuation == nil else {
+            throw GameBridgeError(.rateLimited, "another confirmation is open")
+        }
+        return await withCheckedContinuation { continuation in
+            depositContinuation = continuation
+            depositPrompt = prompt
+        }
+    }
+
+    /// Called by the sheets — and by their dismissal, which counts as cancel.
+    func finishPayment(_ confirmed: Bool) {
+        paymentPrompt = nil
+        paymentContinuation?.resume(returning: confirmed)
+        paymentContinuation = nil
+    }
+
+    func finishDeposit(_ amount: Int?) {
+        depositPrompt = nil
+        depositContinuation?.resume(returning: amount)
+        depositContinuation = nil
+    }
+
+    // MARK: Failures
+
+    func pageFailed(_ error: Error) {
+        let code = (error as NSError).code
+        guard code != NSURLErrorCancelled else { return }
+        readyTimeout?.cancel()
+        phase = .failed(AppString("加载失败"))
+    }
+
+    /// §5.1: the web content process died (memory, a WebKit crash). Say so,
+    /// load the entry again; the game reconnects to its match by itself.
+    func contentProcessDidTerminate() {
+        guard !isClosed else { return }
+        showToast(AppString("游戏已重启"))
+        loadEntry()
+    }
+
+    // MARK: Menu
+
+    func setMuted(_ muted: Bool) {
+        isMuted = muted
+        audio?.setMuted(muted)
+    }
+
+    /// 清除本游戏数据: this game's storage only, then a fresh start.
+    func clearData() async {
+        let store = GameWebViewFactory.dataStore(for: slug)
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        // TODO: also delete the server-side cloud save and revoke consent
+        // (§10.5) once those endpoints exist.
+        showToast(AppString("已清除本游戏数据"))
+        loadEntry()
+    }
+
+    // MARK: Exit
+
+    /// The capsule's ✕ and `nl.exit()`: straight out, unless the game said a
+    /// match is on.
+    func requestExit() {
+        if exitGuardOn, phase == .running {
+            isConfirmingExit = true
+        } else {
+            close()
+        }
+    }
+
+    func close() {
+        guard !isClosed else { return }
+        isClosed = true
+        readyTimeout?.cancel()
+        toastTask?.cancel()
+        finishPayment(false)
+        finishDeposit(nil)
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers.removeAll()
+        audio?.teardown()
+        if let webView {
+            webView.stopLoading()
+            webView.configuration.userContentController.removeAllScriptMessageHandlers()
+            webView.navigationDelegate = nil
+            webView.uiDelegate = nil
+        }
+        GamePackageManager.shared.markRunning(slug, false)
+        onClose?()
+    }
+
+    // MARK: App lifecycle
+
+    private func observeApp() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.didEnterBackground() }
+        })
+        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.willEnterForeground() }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.memoryWarning() }
+        })
+    }
+
+    private func didEnterBackground() {
+        audio?.suspend()
+        bridge?.dispatch("lifecycle.pause")
+    }
+
+    private func willEnterForeground() {
+        audio?.resume()
+        bridge?.dispatch("lifecycle.resume")
+    }
+
+    func memoryWarning() {
+        audio?.releaseBuffers()
+        bridge?.dispatch("lifecycle.memoryWarning")
+    }
+}
+
+private extension GameSession.Phase {
+    var isFailedLoad: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+}

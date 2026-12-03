@@ -37,6 +37,7 @@ struct AppsDirectoryOverlay: View {
     @State private var showAgeGate = false
     @State private var consentFor: GameLaunch?
     @State private var startingID: Int?
+    @State private var gameLauncher = GameLauncher()
 
     private struct GameLaunch: Identifiable {
         let item: DirectoryApp
@@ -53,6 +54,7 @@ struct AppsDirectoryOverlay: View {
                     url: DiscourseClient().appWebviewURL(installID: target.installID)
                 ) { launch = nil }
             }
+            .gameLauncherSheets(gameLauncher)
             .sheet(isPresented: $showAgeGate) { MiniAppAgeGateSheet() }
             .sheet(item: $consentFor) { pending in
                 MiniAppConsentSheet(app: pending.item) {
@@ -66,6 +68,11 @@ struct AppsDirectoryOverlay: View {
     /// Starts a game from the list. Anything that can't run here (not a web
     /// game, mini apps switched off, no install found) opens its page instead.
     private func start(_ item: DirectoryApp) {
+        // Games with a package run in the native game container.
+        if item.isGame {
+            gameLauncher.launch(item)
+            return
+        }
         guard item.isWebview, FeatureFlags.shared.miniAppsEnabled else { app.openApp(item); return }
         startingID = item.id
         Task {
@@ -376,6 +383,7 @@ struct AppDetailOverlay: View {
     @State private var showAgeGate = false
     /// Guideline 4.7.3 — install id held while this app's scopes are reviewed.
     @State private var pendingLaunch: Int?
+    @State private var gameLauncher = GameLauncher()
 
     /// `fullScreenCover(item:)` needs an Identifiable payload.
     private struct WebviewTarget: Identifiable {
@@ -478,6 +486,7 @@ struct AppDetailOverlay: View {
                 }
             }
         }
+        .gameLauncherSheets(gameLauncher)
         .sheet(isPresented: $showAgeGate) {
             MiniAppAgeGateSheet()
         }
@@ -549,7 +558,17 @@ struct AppDetailOverlay: View {
         HStack(spacing: 10) {
             // Only webview apps can run natively, and only once an install id
             // resolves — otherwise the discussion is the only entry point.
-            if item.isWebview, FeatureFlags.shared.miniAppsEnabled {
+            if item.isGame, FeatureFlags.shared.miniGamesEnabled {
+                Button {
+                    gameLauncher.launch(item)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "play.fill").font(.system(size: 12, weight: .bold))
+                        Text("开始游戏")
+                    }
+                }
+                .buttonStyle(FilledButtonStyle(block: true))
+            } else if item.isWebview, FeatureFlags.shared.miniAppsEnabled {
                 Button {
                     startGame(item)
                 } label: {
@@ -605,6 +624,10 @@ struct AppDetailOverlay: View {
     private func autoStartIfAsked() {
         guard app.autoStartAppSlug == slug else { return }
         app.autoStartAppSlug = nil
+        if let item, item.isGame {
+            if FeatureFlags.shared.miniGamesEnabled { gameLauncher.launch(item) }
+            return
+        }
         guard let item, item.isWebview, FeatureFlags.shared.miniAppsEnabled, installID != nil else { return }
         startGame(item)
     }
@@ -737,83 +760,50 @@ struct AppWebViewOverlay: View {
 
     /// One capsule: ellipsis menu + exit, like the mini-program chrome.
     private var controls: some View {
-        HStack(spacing: 2) {
-            if isLoading {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(Theme.text)
-                    .frame(width: 30, height: 30)
-            }
-
-            Menu {
-                Button {
-                    showAbout = true
-                } label: {
-                    Label("关于", systemImage: "info.circle")
-                }
-                // The node the game's host topic is in: apps carry no node of
-                // their own, so it is read from that topic (`node_slug`).
-                if app.hostTopic?.id != nil {
-                    Button {
-                        Task { await openDiscussionNode() }
-                    } label: {
-                        Label(AppString("讨论"), systemImage: "bubble.left.and.bubble.right")
-                    }
-                }
-                // Guideline 4.7.1 requires a way to report the software and to
-                // block an abusive author. The report goes to the same
-                // moderation queue as any flag, so staff already see it.
-                if app.hostTopic?.id != nil {
-                    Button {
-                        showFlag = true
-                    } label: {
-                        Label("举报", systemImage: "flag")
-                    }
-                }
-                if let author = app.author?.username {
-                    Button(role: .destructive) {
-                        Task { await block(author) }
-                    } label: {
-                        Label("屏蔽作者", systemImage: "hand.raised")
-                    }
-                }
-                Button(role: .destructive, action: onClose) {
-                    Label("退出小程序", systemImage: "xmark.circle")
-                }
+        CapsuleControls(isLoading: isLoading, onClose: onClose) {
+            Button {
+                showAbout = true
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+                Label("关于", systemImage: "info.circle")
             }
-
-            Divider()
-                .frame(height: 16)
-                .overlay(Theme.divider)
-
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+            // The node the game's host topic is in: apps carry no node of
+            // their own, so it is read from that topic (`node_slug`).
+            if app.hostTopic?.id != nil {
+                Button {
+                    Task { await openDiscussionNode() }
+                } label: {
+                    Label(AppString("讨论"), systemImage: "bubble.left.and.bubble.right")
+                }
             }
-            .buttonStyle(.pressable)
+            // Guideline 4.7.1 requires a way to report the software and to
+            // block an abusive author. The report goes to the same
+            // moderation queue as any flag, so staff already see it.
+            if app.hostTopic?.id != nil {
+                Button {
+                    showFlag = true
+                } label: {
+                    Label("举报", systemImage: "flag")
+                }
+            }
+            if let author = app.author?.username {
+                Button(role: .destructive) {
+                    Task { await block(author) }
+                } label: {
+                    Label("屏蔽作者", systemImage: "hand.raised")
+                }
+            }
+            Button(role: .destructive, action: onClose) {
+                Label("退出小程序", systemImage: "xmark.circle")
+            }
         }
-        .padding(.horizontal, 5)
-        .frame(height: 34)
-        .glassSurface(tint: Theme.bg.opacity(0.5))
-        .shadow(color: .black.opacity(0.12), radius: 9, y: 4)
-        // Clear of the status bar, since the frame ignores safe areas.
-        .padding(.top, UIApplication.topSafeAreaInset)
     }
 }
 
 /// What this app is and what it is allowed to do — the plugin's about modal.
-private struct AppAboutSheet: View {
+struct AppAboutSheet: View {
     let app: DirectoryApp
-    let installID: Int
+    /// Nil for a game, which runs from its package rather than an install.
+    let installID: Int?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -845,7 +835,9 @@ private struct AppAboutSheet: View {
                     VStack(spacing: 0) {
                         factRow(AppString("作者"), app.author?.username ?? "—")
                         factRow(AppString("版本"), app.versionNumber.map { "v\($0)" } ?? "—")
-                        factRow(AppString("安装"), "#\(installID)")
+                        if let installID {
+                            factRow(AppString("安装"), "#\(installID)")
+                        }
                     }
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous))
                     .overlay {
@@ -929,7 +921,7 @@ private struct AppAboutSheet: View {
             "realtime": AppString("在有内容变化时通知其他玩家"),
             "schedule": AppString("按计划定时运行"),
             "webview": AppString("绘制自己的界面，而不使用本站的组件")
-        ]
+        ].merging(GameScopes.descriptions) { current, _ in current }
         return (app.approvedScopes ?? []).map { described[$0] ?? $0 }
     }
 }
@@ -1023,7 +1015,7 @@ extension DirectoryApp {
 /// The forum has no birthdate to read, so the age is declared here and kept on
 /// the device. A year is enough — asking for a full date would collect more
 /// than the check needs.
-private struct MiniAppAgeGateSheet: View {
+struct MiniAppAgeGateSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var year: Int = Calendar.current.component(.year, from: Date()) - MiniAppGate.minimumAge
 
@@ -1075,7 +1067,7 @@ private struct MiniAppAgeGateSheet: View {
 /// Per-app consent, required by guideline 4.7.3 before any data or permission
 /// is shared with an individual mini app. Recorded per slug, so each app is
 /// approved on its own rather than once for the whole section.
-private struct MiniAppConsentSheet: View {
+struct MiniAppConsentSheet: View {
     let app: DirectoryApp
     let onAgree: () -> Void
 
@@ -1127,7 +1119,7 @@ private struct MiniAppConsentSheet: View {
             "notify": AppString("在有内容变化时通知其他玩家"),
             "schedule": AppString("按计划定时运行"),
             "custom_ui": AppString("绘制自己的界面，而不使用本站的组件"),
-        ]
+        ].merging(GameScopes.descriptions) { current, _ in current }
         let scopes = (app.approvedScopes ?? []).map { described[$0] ?? $0 }
         return scopes.isEmpty ? [AppString("除了在此面板上绘制内容以外，什么都不做。")] : scopes
     }
