@@ -1210,7 +1210,7 @@ struct NodeTopicRow: View {
             RemoteAvatar(url: post.avatarURL, letter: post.avatarLetter, variant: post.variant, size: 30)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(post.title)
+                EmojiInlineText(text: post.title, pointSize: 14)
                     .font(Theme.body(14, weight: .medium))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
@@ -1258,7 +1258,7 @@ struct NodeTopicRow: View {
         VStack(alignment: .leading, spacing: 8) {
             header
 
-            Text(post.title)
+            EmojiInlineText(text: post.title, pointSize: 16)
                 .font(Theme.heading(16, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(3)
@@ -1296,7 +1296,7 @@ struct NodeTopicRow: View {
                 .contentShape(RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous))
                 .onTapGesture { onMediaTap?() }
             } else if !post.excerpt.isEmpty {
-                Text(post.excerpt)
+                EmojiInlineText(text: post.excerpt, pointSize: 13)
                     .font(Theme.body(13))
                     .foregroundStyle(Theme.text.opacity(0.72))
                     .lineLimit(3)

@@ -225,6 +225,8 @@ final class TopicStore {
     /// canonical `/t/{slug}/{id}` rather than the id-only redirect.
     private(set) var topicSlug: String?
     var firstAuthorFlairURL: URL?
+    /// The OP's badge in this topic's node (节点用户标识).
+    private(set) var firstAuthorNodeFlair: NodeFlair?
     /// Whether the current user has liked the OP.
     var firstPostLikedByMe = false
     /// The OP's reaction tally, for the summary beside its actions.
@@ -361,6 +363,7 @@ final class TopicStore {
             firstPostEditCount = 0
             canDeleteFirstPost = false
             firstAuthorFlairURL = nil
+            firstAuthorNodeFlair = nil
             firstPostLikedByMe = false
             firstPostReactions = []
             firstPostVoteScore = nil
@@ -477,6 +480,7 @@ final class TopicStore {
             firstPostEditCount = max(0, (firstPost.version ?? 1) - 1)
             canDeleteFirstPost = firstPost.canDelete ?? false
             firstAuthorFlairURL = Self.flairImageURL(firstPost.flairUrl)
+            firstAuthorNodeFlair = firstPost.nodeFlair
             firstPostLikedByMe = firstPost.likedByMe
             firstPostReactions = firstPost.reactions ?? []
             firstPostVoteScore = firstPost.voteScore
@@ -1100,6 +1104,7 @@ final class TopicStore {
                     groupID: groupID,
                     authorTitle: post.userTitle,
                     flairURL: Self.flairImageURL(post.flairUrl),
+                    nodeFlair: post.nodeFlair,
                     isLiked: post.likedByMe,
                     reactions: post.reactions ?? [],
                     voteScore: post.voteScore,
@@ -2054,6 +2059,7 @@ final class TopicStore {
                     ancestorTrails: ancestorTrails,
                     hasChildren: !childPosts.isEmpty,
                     groupID: groupID,
+                    nodeFlair: post.nodeFlair,
                     isLiked: post.likedByMe,
                     reactions: post.reactions ?? [],
                     voteScore: post.voteScore,

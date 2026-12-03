@@ -158,8 +158,13 @@ final class NodelocAdapterState {
     private var topicFirstPost: [Int: Int] = [:]
     private var topicPostIDs: [Int: [Int]] = [:]
     private var topicNodes: [Int: String] = [:]
+    /// Each author's node badge per topic, by lowercased username. `/thread`
+    /// rows carry no `author_flair`, so its replies borrow what the topic's
+    /// own pages said about the same author.
+    private var topicFlairs: [Int: [String: NLPost.Flair]] = [:]
 
     func store(posts newPosts: [NLPost], topicID: Int) {
+        store(flairsOf: newPosts, topicID: topicID)
         for post in newPosts {
             posts[post.id] = post
             postTopic[post.id] = topicID
@@ -169,6 +174,18 @@ final class NodelocAdapterState {
                 topicPostIDs[topicID, default: []].append(post.id)
             }
         }
+    }
+
+    /// Records only the authors' badges, for posts read just for them.
+    func store(flairsOf newPosts: [NLPost], topicID: Int) {
+        for post in newPosts {
+            guard let flair = post.authorFlair, let text = flair.text, !text.isEmpty else { continue }
+            topicFlairs[topicID, default: [:]][post.author.lowercased()] = flair
+        }
+    }
+
+    func authorFlair(topicID: Int, username: String) -> NLPost.Flair? {
+        topicFlairs[topicID]?[username.lowercased()]
     }
 
     func post(_ id: Int) -> NLPost? { posts[id] }
@@ -280,6 +297,7 @@ final class NodelocAdapterState {
         topicFirstPost = [:]
         topicPostIDs = [:]
         topicNodes = [:]
+        topicFlairs = [:]
         postOverrides = [:]
         conversations = [:]
         pendingDirects = [:]

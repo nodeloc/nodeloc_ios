@@ -36,7 +36,7 @@ struct CompactTopicRow: View {
                         .foregroundStyle(Theme.accent)
                         .accessibilityLabel(AppString("置顶"))
                 }
-                Text(post.title)
+                EmojiInlineText(text: post.title, pointSize: 16)
                     .font(Theme.body(16, weight: .semibold))
                     .lineSpacing(4)
                     .foregroundStyle(Theme.text)

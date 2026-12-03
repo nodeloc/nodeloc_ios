@@ -1340,6 +1340,7 @@ struct PostDetailOverlay: View {
                     Text(topic.firstAuthor?.username ?? post.authorUsername ?? post.node)
                         .font(Theme.body(13, weight: .semibold))
                     authorFlairBadge(topic.firstAuthorFlairURL)
+                    nodeFlairChip(topic.firstAuthorNodeFlair)
                     authorTitleChip(
                         topic.firstAuthorTitle,
                         style: topic.titleStyle(for: topic.firstAuthorTitle)
@@ -1829,6 +1830,11 @@ struct PostDetailOverlay: View {
                 // topic nobody has answered yet too, where a reader is the
                 // most likely to want somewhere else to go.
                 if !(topic.isLoading && topic.comments.isEmpty) {
+                    // The same blank band that separates reply groups, so the
+                    // last reply doesn't run straight into 相关主题.
+                    if !topic.comments.isEmpty {
+                        groupSeparator
+                    }
                     RelatedTopicsSection(
                         topicID: post.id,
                         nodeSlug: pillSlug(for: post),
@@ -1838,7 +1844,7 @@ struct PostDetailOverlay: View {
                     )
                     // Its own 16pt margins, whatever the page's padding is.
                     .padding(.horizontal, -Theme.pagePadding)
-                    .padding(.top, 24)
+                    .padding(.top, topic.comments.isEmpty ? 24 : 20)
                 }
             }
         }
@@ -2360,6 +2366,7 @@ private struct NestedReplyRow: View {
             .buttonStyle(.pressable)
 
             authorFlairBadge(comment.flairURL)
+            nodeFlairChip(comment.nodeFlair)
             authorTitleChip(comment.authorTitle, style: titleStyle)
 
             if comment.isPinned {
@@ -2544,6 +2551,16 @@ func authorFlairBadge(_ url: URL?) -> some View {
         }
         .frame(width: 15, height: 15)
         .clipShape(Circle())
+    }
+}
+
+/// The author's badge inside this node (节点用户标识), drawn the way the web
+/// draws it: a small tag-styled chip with the node's colour, style and icon.
+@ViewBuilder
+func nodeFlairChip(_ flair: NodeFlair?) -> some View {
+    if let flair {
+        TagLookChip(name: flair.text, size: .badge, lookOverride: flair.look)
+            .task { await TagLookStore.shared.loadIfNeeded() }
     }
 }
 

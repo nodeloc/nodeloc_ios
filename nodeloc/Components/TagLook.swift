@@ -139,11 +139,21 @@ struct TagLookChip: View {
         case filter
         /// On a topic row or in a topic: 24pt, 12pt.
         case row
+        /// Beside an author's name (节点用户标识): 18pt, 10pt.
+        case badge
 
-        var height: CGFloat { self == .filter ? 28 : 24 }
-        var font: CGFloat { self == .filter ? 13 : 12 }
-        var icon: CGFloat { self == .filter ? 13 : 12 }
-        var padding: CGFloat { self == .filter ? 10 : 9 }
+        var height: CGFloat {
+            switch self { case .filter: 28; case .row: 24; case .badge: 18 }
+        }
+        var font: CGFloat {
+            switch self { case .filter: 13; case .row: 12; case .badge: 10 }
+        }
+        var icon: CGFloat {
+            switch self { case .filter: 13; case .row: 12; case .badge: 10 }
+        }
+        var padding: CGFloat {
+            switch self { case .filter: 10; case .row: 9; case .badge: 6 }
+        }
     }
 
     let name: String

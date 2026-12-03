@@ -166,6 +166,8 @@ struct PostComment: Identifiable {
     /// The author's worn title and flair badge icon.
     let authorTitle: String?
     let flairURL: URL?
+    /// The author's badge in this topic's node (节点用户标识).
+    let nodeFlair: NodeFlair?
     /// Whether the current user has liked this reply — an upvote, in
     /// discourse-vote's terms.
     var isLiked: Bool
@@ -239,6 +241,7 @@ struct PostComment: Identifiable {
         loadMoreRemaining: Int = 0,
         authorTitle: String? = nil,
         flairURL: URL? = nil,
+        nodeFlair: NodeFlair? = nil,
         isLiked: Bool = false,
         reactions: [PostReaction] = [],
         voteScore: Int? = nil,
@@ -284,6 +287,7 @@ struct PostComment: Identifiable {
         self.loadMoreRemaining = loadMoreRemaining
         self.authorTitle = authorTitle
         self.flairURL = flairURL
+        self.nodeFlair = nodeFlair
         self.isLiked = isLiked
         self.reactions = reactions
         self.voteScore = voteScore

@@ -2942,6 +2942,13 @@ struct PostImageViewer: View {
 /// Pinch to zoom, drag to pan while zoomed, double-tap to toggle — around
 /// whatever content is handed to it.
 ///
+/// Backed by a real `UIScrollView` rather than SwiftUI gestures: a SwiftUI
+/// `DragGesture` inside the paged `TabView` kept getting cancelled by the
+/// pager's own pan, so a zoomed image only moved a little per drag and then
+/// jumped back. A zooming scroll view tracks the finger 1:1, has momentum and
+/// rubber-banding, and hands the swipe over to the pager once it reaches an
+/// edge, the way Photos does.
+///
 /// Split out from `ZoomableImage` so the chat's own image preview, which loads
 /// its picture itself (it also has to share and save it), can zoom without
 /// downloading it a second time through a URL-driven view.
@@ -2954,87 +2961,175 @@ struct ZoomableContainer<Content: View>: View {
     /// does, and that fitted frame is what the pan limits are measured from.
     @ViewBuilder let content: Content
 
-    @State private var scale: CGFloat = 1
-    @State private var committedScale: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var committedOffset: CGSize = .zero
-    /// Measured so panning can be bounded to the image's actual edges.
-    @State private var containerSize: CGSize = .zero
-    @State private var imageSize: CGSize = .zero
-
-    private let maxScale: CGFloat = 6
+    /// The content's fitted size at 1×, so panning stops at the picture's
+    /// edges instead of the letterbox around it.
+    @State private var contentSize: CGSize = .zero
 
     var body: some View {
-        content
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { imageSize = $0 }
-            .scaleEffect(scale)
-            .offset(offset)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { containerSize = $0 }
-            .gesture(panGesture, isEnabled: scale > 1)
-            .gesture(zoomGesture)
-            .onTapGesture(count: 2, perform: toggleZoom)
-            // Single tap hides the chrome, matching the video viewer. Ordered
-            // after the double tap so it doesn't swallow it.
-            .onTapGesture { onToggleChrome?() }
-    }
-
-    /// Only active while zoomed in, so it never competes with a pager's
-    /// horizontal swipe at 1×.
-    private var panGesture: some Gesture {
-        DragGesture()
-            .onChanged { value in
-                offset = clamped(CGSize(
-                    width: committedOffset.width + value.translation.width,
-                    height: committedOffset.height + value.translation.height
-                ))
-            }
-            .onEnded { _ in committedOffset = offset }
-    }
-
-    private var zoomGesture: some Gesture {
-        MagnifyGesture()
-            .onChanged {
-                scale = min(max(committedScale * $0.magnification, 1), maxScale)
-                onZoomChanged?(scale > 1.01)
-            }
-            .onEnded { _ in
-                committedScale = scale
-                onZoomChanged?(scale > 1.01)
-                // Zooming out can leave the image off-centre; pull it back.
-                withAnimation(.easeOut(duration: 0.2)) {
-                    offset = clamped(offset)
-                    committedOffset = offset
-                }
-            }
-    }
-
-    private func toggleZoom() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-            if scale > 1 {
-                scale = 1
-                offset = .zero
-            } else {
-                scale = 2.5
-            }
-            committedScale = scale
-            committedOffset = offset
-        }
-        onZoomChanged?(scale > 1.01)
-    }
-
-    /// Keeps the image's edges from being dragged inside the screen. When an
-    /// axis is smaller than the container even zoomed, it stays centred.
-    private func clamped(_ proposed: CGSize) -> CGSize {
-        let scaledWidth = imageSize.width * scale
-        let scaledHeight = imageSize.height * scale
-        let limitX = max((scaledWidth - containerSize.width) / 2, 0)
-        let limitY = max((scaledHeight - containerSize.height) / 2, 0)
-        return CGSize(
-            width: min(max(proposed.width, -limitX), limitX),
-            height: min(max(proposed.height, -limitY), limitY)
+        ZoomingScrollView(
+            fittedSize: contentSize,
+            maxScale: 6,
+            onToggleChrome: onToggleChrome,
+            onZoomChanged: onZoomChanged,
+            content: content
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { contentSize = $0 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         )
+    }
+}
+
+private struct ZoomingScrollView<Content: View>: UIViewRepresentable {
+    var fittedSize: CGSize
+    var maxScale: CGFloat
+    var onToggleChrome: (() -> Void)?
+    var onZoomChanged: ((Bool) -> Void)?
+    let content: Content
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(hosting: UIHostingController(rootView: content))
+    }
+
+    func makeUIView(context: Context) -> ZoomScrollView {
+        let scrollView = ZoomScrollView()
+        scrollView.delegate = context.coordinator
+        scrollView.minimumZoomScale = 1
+        scrollView.maximumZoomScale = maxScale
+        scrollView.bouncesZoom = true
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.decelerationRate = .fast
+        scrollView.backgroundColor = .clear
+
+        let hosting = context.coordinator.hosting
+        hosting.safeAreaRegions = []
+        hosting.view.backgroundColor = .clear
+        scrollView.addSubview(hosting.view)
+        scrollView.zoomView = hosting.view
+
+        let doubleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleDoubleTap(_:))
+        )
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
+
+        // Single tap hides the chrome, matching the video viewer. Waits for
+        // the double tap to fail so it doesn't swallow it.
+        let singleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleSingleTap(_:))
+        )
+        singleTap.require(toFail: doubleTap)
+        scrollView.addGestureRecognizer(singleTap)
+
+        context.coordinator.parent = self
+        return scrollView
+    }
+
+    func updateUIView(_ scrollView: ZoomScrollView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.hosting.rootView = content
+        scrollView.maximumZoomScale = maxScale
+        scrollView.fittedSize = fittedSize
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        let hosting: UIHostingController<Content>
+        var parent: ZoomingScrollView?
+        private var lastReportedZoomed = false
+
+        init(hosting: UIHostingController<Content>) {
+            self.hosting = hosting
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+            (scrollView as? ZoomScrollView)?.zoomView
+        }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            (scrollView as? ZoomScrollView)?.updateInsets()
+            report(scrollView.zoomScale)
+        }
+
+        func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+            report(scale)
+        }
+
+        private func report(_ scale: CGFloat) {
+            let zoomed = scale > 1.01
+            guard zoomed != lastReportedZoomed else { return }
+            lastReportedZoomed = zoomed
+            parent?.onZoomChanged?(zoomed)
+        }
+
+        @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
+            parent?.onToggleChrome?()
+        }
+
+        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let scrollView = recognizer.view as? ZoomScrollView,
+                  let zoomView = scrollView.zoomView else { return }
+            if scrollView.zoomScale > scrollView.minimumZoomScale + 0.01 {
+                scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
+            } else {
+                // Zoom in on the tapped spot, not the centre.
+                let target: CGFloat = min(2.5, scrollView.maximumZoomScale)
+                let point = recognizer.location(in: zoomView)
+                let size = CGSize(
+                    width: scrollView.bounds.width / target,
+                    height: scrollView.bounds.height / target
+                )
+                scrollView.zoom(
+                    to: CGRect(
+                        x: point.x - size.width / 2,
+                        y: point.y - size.height / 2,
+                        width: size.width,
+                        height: size.height
+                    ),
+                    animated: true
+                )
+            }
+        }
+    }
+}
+
+/// The zoom view always fills the scroll view at 1×; negative content insets
+/// then trim the letterbox off the scrollable area, so a pan ends at the
+/// picture's edges and an axis smaller than the screen stays centred.
+private final class ZoomScrollView: UIScrollView {
+    weak var zoomView: UIView?
+    var fittedSize: CGSize = .zero {
+        didSet {
+            if oldValue != fittedSize { updateInsets() }
+        }
+    }
+    private var laidOutSize: CGSize = .zero
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let zoomView, bounds.size != laidOutSize, bounds.size != .zero else { return }
+        // First layout or rotation: start over at 1× in the new size.
+        laidOutSize = bounds.size
+        zoomScale = 1
+        zoomView.frame = CGRect(origin: .zero, size: bounds.size)
+        contentSize = bounds.size
+        updateInsets()
+    }
+
+    func updateInsets() {
+        let scale = zoomScale
+        let container = bounds.size
+        guard container != .zero else { return }
+        let fitted = fittedSize == .zero ? container : CGSize(
+            width: min(fittedSize.width, container.width),
+            height: min(fittedSize.height, container.height)
+        )
+        let horizontal = -(scale * container.width - max(scale * fitted.width, container.width)) / 2
+        let vertical = -(scale * container.height - max(scale * fitted.height, container.height)) / 2
+        let insets = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
+        if contentInset != insets { contentInset = insets }
     }
 }
 

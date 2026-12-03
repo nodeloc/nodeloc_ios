@@ -683,6 +683,17 @@ enum VoteDirection: String, Codable, Identifiable {
     }
 }
 
+/// A user's badge inside one node, as the web shows it beside their name on
+/// that node's posts: text plus a tag look (colour, style, icon).
+nonisolated struct NodeFlair: Decodable, Hashable, Sendable {
+    let text: String
+    let color: String?
+    let style: String?
+    let icon: String?
+
+    var look: TagLook { TagLook(color: color, style: style, icon: icon) }
+}
+
 struct TopicPost: Decodable, Identifiable {
     let id: Int
     /// Optional because the nested view *omits it entirely* for a deleted reply
@@ -750,6 +761,9 @@ struct TopicPost: Decodable, Identifiable {
     let userTitleEffect: String?
     let flairName: String?
     let flairUrl: String?
+    /// The author's badge inside this post's node (节点用户标识), set by the
+    /// node's managers. Drawn like a tag.
+    let nodeFlair: NodeFlair?
     /// The viewer's own permissions on this post, decided server-side. A
     /// category moderator gets `canEdit`/`canDelete` on posts in their node and
     /// not elsewhere, so reading these is what keeps a node moderator's reach

@@ -1176,18 +1176,24 @@ struct DiscourseClient {
     /// The shaped reply tree before decoding, so the snapshot can keep the
     /// same bytes the decode runs on.
     private func nestedTopicObject(id: Int, sort: String, page: Int) async throws -> [String: Any] {
+        // `/thread` sends no `author_flair`; on the first page the topic's
+        // first 50 posts lend their authors' badges. Failure just means none.
+        async let flairPosts: NLTopicDetail? = page == 0
+            ? try? await get("api/v1/topics/\(id)", query: [URLQueryItem(name: "limit", value: "50")])
+            : nil
         let thread: NLThreadPage = try await get("api/v1/topics/\(id)/thread", query: [
             URLQueryItem(name: "sort", value: Self.replySort(sort)),
             URLQueryItem(name: "offset", value: String(page * Self.pageSize)),
             URLQueryItem(name: "limit", value: String(Self.pageSize)),
         ])
+        if let detail = await flairPosts { state.store(flairsOf: detail.posts, topicID: id) }
         let posts = thread.posts.filter { $0.postNumber > 1 }
         state.store(posts: posts, topicID: id)
         let canModerate = state.topicModerators.contains(id)
         // `/thread` has no `topic`, so the best answer and whether this reader
         // may accept one arrive at the top level.
         var object: [String: Any] = [
-            "roots": DiscourseShape.nestedRoots(posts, canModerate: canModerate),
+            "roots": DiscourseShape.nestedRoots(posts, canModerate: canModerate, topicID: id),
             "has_more_roots": thread.nextOffset != nil,
             "page": page,
             "sort": sort,
@@ -1215,7 +1221,7 @@ struct DiscourseClient {
         state.setCursor(thread.nextAfter.map(String.init), list: "children:\(topicID):\(postNumber)", page: page + 1)
         let canModerate = state.topicModerators.contains(topicID)
         return try Self.shaped([
-            "children": DiscourseShape.nestedRoots(posts, canModerate: canModerate),
+            "children": DiscourseShape.nestedRoots(posts, canModerate: canModerate, topicID: topicID),
             "has_more": thread.nextAfter != nil,
             "page": page,
         ])
@@ -1239,7 +1245,7 @@ struct DiscourseClient {
             }
         }
         let canModerate = state.topicModerators.contains(topicID)
-        let posts = postIDs.compactMap { state.post($0) }.map { DiscourseShape.topicPost($0, canModerate: canModerate) }
+        let posts = postIDs.compactMap { state.post($0) }.map { DiscourseShape.topicPost($0, canModerate: canModerate, topicID: topicID) }
         return try Self.shaped(["post_stream": ["posts": posts, "stream": postIDs]])
     }
 

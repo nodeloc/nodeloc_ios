@@ -230,7 +230,7 @@ enum DiscourseShape {
         viewerVote > 0 ? "up" : (viewerVote < 0 ? "down" : "none")
     }
 
-    static func topicPost(_ post: NLPost, canModerate: Bool, nested: Bool = false) -> Object {
+    static func topicPost(_ post: NLPost, canModerate: Bool, nested: Bool = false, topicID: Int? = nil) -> Object {
         let overrides = state.overrides(for: post.id)
         let upvotes = overrides?.upvotes ?? post.upvotes ?? 0
         let downvotes = overrides?.downvotes ?? post.downvotes ?? 0
@@ -298,6 +298,18 @@ enum DiscourseShape {
         }
         if let group = post.authorGroup {
             object["flair_name"] = group.label ?? group.name
+        }
+        // The author's own badge in this post's node (节点用户标识), drawn
+        // like a tag. Per node, so it only ever comes with a node's posts;
+        // `/thread` rows lack it, so they fall back to the topic's cache.
+        let flair = post.authorFlair ?? topicID.flatMap { state.authorFlair(topicID: $0, username: post.author) }
+        if let flair, let text = flair.text, !text.isEmpty {
+            object["node_flair"] = [
+                "text": text,
+                "color": value(flair.color),
+                "style": value(flair.style),
+                "icon": value(flair.icon),
+            ] as Object
         }
         if nested {
             object["direct_reply_count"] = post.replies ?? post.replyCount ?? 0
@@ -435,7 +447,7 @@ enum DiscourseShape {
 
     /// `/thread` rows (flat, with depth) → the nested view's roots with their
     /// children inlined.
-    static func nestedRoots(_ posts: [NLPost], canModerate: Bool, rootDepth: Int = 1) -> [Object] {
+    static func nestedRoots(_ posts: [NLPost], canModerate: Bool, rootDepth: Int = 1, topicID: Int? = nil) -> [Object] {
         var roots: [Object] = []
         // Rows arrive depth-first, so a stack of open ancestors rebuilds the
         // tree.
@@ -459,7 +471,7 @@ enum DiscourseShape {
         for post in posts {
             let depth = post.depth ?? rootDepth
             close(downTo: depth)
-            var object = topicPost(post, canModerate: canModerate, nested: true)
+            var object = topicPost(post, canModerate: canModerate, nested: true, topicID: topicID)
             object["children"] = [Object]()
             stack.append((depth, object))
         }

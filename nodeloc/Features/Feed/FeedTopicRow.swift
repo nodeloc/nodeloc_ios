@@ -331,7 +331,7 @@ struct FeedRowTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(post.title)
+            EmojiInlineText(text: post.title, pointSize: 17)
                 .font(Theme.heading(17, weight: .semibold))
                 .lineSpacing(3)
                 .foregroundStyle(Theme.text)
