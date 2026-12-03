@@ -33,6 +33,8 @@ final class GameSession {
     /// The room an invite link (`/games/{slug}?room=`) asked to join; the game
     /// reads it from `nl.system.getInfo().launch` and the entry URL's query.
     let launchRoom: String?
+    /// Where the realtime service is (§8.4); nil leaves the game its default.
+    private(set) var gameService: String?
 
     /// The game on screen. There is only ever one.
     private(set) static weak var current: GameSession?
@@ -130,12 +132,27 @@ final class GameSession {
         }
     }
 
+    /// Only `wss://`, plus plain `ws://` to this machine in debug builds
+    /// (a gateway on the Mac the simulator runs on).
+    nonisolated static func acceptableService(_ raw: String?) -> String? {
+        guard let raw, let url = URL(string: raw), let host = url.host, !host.isEmpty,
+              !raw.contains(where: { $0 == ";" || $0 == "'" || $0 == "," || $0 == "*" || $0.isWhitespace })
+        else { return nil }
+        if url.scheme == "wss" { return raw }
+        #if DEBUG
+        if url.scheme == "ws", ["localhost", "127.0.0.1", "::1"].contains(host) { return raw }
+        #endif
+        return nil
+    }
+
     private func prepare() async {
         phase = .preparing(.checking)
         do {
+            async let service = backend.gameService()
             let prepared = try await GamePackageManager.shared.prepare(slug: slug, backend: backend) { [weak self] step in
                 self?.phase = .preparing(step)
             }
+            gameService = Self.acceptableService(await service)
             guard !isClosed else { return }
             install(prepared)
         } catch let error as GamePackageError {
@@ -168,7 +185,7 @@ final class GameSession {
         isMuted = audio.isMuted
         if bridge.isAllowed("audio.play") { audio.activate() }
 
-        let handler = GameSchemeHandler(package: package)
+        let handler = GameSchemeHandler(package: package, gameService: gameService)
         handler.onTamper = { [weak self] path in
             #if DEBUG
             print("[Game] \(path) does not match its signed hash")

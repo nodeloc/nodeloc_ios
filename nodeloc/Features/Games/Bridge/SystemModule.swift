@@ -76,6 +76,7 @@ final class GameSystemModule: GameBridgeModule {
             "pixelRatio": session.pixelRatio,
             "capabilities": session.bridge?.capabilities ?? [],
             "launch": session.launchRoom.map { ["room": $0] } ?? [String: String](),
+            "gameService": session.gameService ?? NSNull(),
         ]
     }
 }

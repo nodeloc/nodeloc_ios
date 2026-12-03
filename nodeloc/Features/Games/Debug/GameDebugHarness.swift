@@ -157,6 +157,12 @@ final class StubGameBackend: GameBackend {
 
     private func latency() async { try? await Task.sleep(for: .milliseconds(250)) }
 
+    /// `NODELOC_GAME_SERVICE` in the scheme's environment points the test
+    /// game at a local gateway (`ws://127.0.0.1:8090/v1/ws`).
+    func gameService() async -> String? {
+        ProcessInfo.processInfo.environment["NODELOC_GAME_SERVICE"]
+    }
+
     func manifest(slug: String, etag: String?) async throws -> GameManifestFetch {
         await latency()
         return .fresh(release, raw: try JSONEncoder().encode(release), etag: nil)

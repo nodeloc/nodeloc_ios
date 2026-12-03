@@ -44,6 +44,9 @@ protocol GameBackend: AnyObject {
     func clearData(slug: String) async throws
     /// Debug packages may be unsigned; the live backend never allows that.
     var allowsUnsignedPackages: Bool { get }
+    /// The realtime service (`GET /api/v1/games/config` → `game_service`),
+    /// handed to the game in `system.getInfo` and allowed by the CSP.
+    func gameService() async -> String?
 }
 
 @MainActor
@@ -55,6 +58,7 @@ final class LiveGameBackend: GameBackend {
     }
     func token(slug: String, build: Int) async throws -> GameTokenGrant { try await client.gameToken(slug: slug, build: build) }
     func wallet() async throws -> GameWallet { try await client.gameWallet() }
+    func gameService() async -> String? { try? await client.gamesConfig().gameService }
     func claimDaily() async throws -> GameDailyGrant { try await client.claimGameDaily() }
     func deposit(amount: Int) async throws -> GameDeposit { try await client.depositGameEnergy(amount: amount) }
     func communityBalance() async throws -> Int { try await client.communityEnergyBalance() }

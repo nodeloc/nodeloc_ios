@@ -26,7 +26,10 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
     /// Called once when a served file doesn't match its signed hash.
     var onTamper: ((String) -> Void)?
 
-    init(package: GamePackage) {
+    private let gameService: String?
+
+    init(package: GamePackage, gameService: String? = nil) {
+        self.gameService = gameService
         self.package = package
     }
 
@@ -35,9 +38,10 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
         stopped.remove(id)
         let request = urlSchemeTask.request
         let package = self.package
+        let gameService = self.gameService
         Task {
             let outcome = await Task.detached(priority: .userInitiated) {
-                Self.respond(to: request, package: package)
+                Self.respond(to: request, package: package, gameService: gameService)
             }.value
             guard !self.stopped.contains(id) else {
                 self.stopped.remove(id)
@@ -69,7 +73,7 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
         case failure(URLError)
     }
 
-    nonisolated static func respond(to request: URLRequest, package: GamePackage) -> Outcome {
+    nonisolated static func respond(to request: URLRequest, package: GamePackage, gameService: String? = nil) -> Outcome {
         guard let url = request.url, url.scheme?.lowercased() == scheme,
               url.host?.lowercased() == package.gameID.lowercased()
         else { return .failure(URLError(.unsupportedURL)) }
@@ -99,7 +103,7 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
             "Accept-Ranges": "bytes",
         ]
         if mime.hasPrefix("text/html") {
-            headers["Content-Security-Policy"] = contentSecurityPolicy(for: package.manifest)
+            headers["Content-Security-Policy"] = contentSecurityPolicy(for: package.manifest, gameService: gameService)
         }
 
         // Single byte range only, which is all media elements ask for.
@@ -140,10 +144,16 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     /// §10.2. No remote scripts at all: what review saw is what runs.
-    nonisolated static func contentSecurityPolicy(for manifest: GameManifest) -> String {
+    nonisolated static func contentSecurityPolicy(for manifest: GameManifest, gameService: String? = nil) -> String {
         let site = DiscourseConfig.baseURL
         let siteOrigin = "\(site.scheme ?? "https")://\(site.host ?? "www.nodeloc.com")\(site.port.map { ":\($0)" } ?? "")"
-        let connect = (manifest.network?.connect ?? []).filter(isSafeSource)
+        // The service address came from our own config and was checked by
+        // GameSession.acceptableService; its origin is enough.
+        let service = gameService.flatMap(URL.init(string:)).flatMap { url -> String? in
+            guard let scheme = url.scheme, let host = url.host else { return nil }
+            return "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")"
+        }
+        let connect = (manifest.network?.connect ?? []).filter(isSafeSource) + (service.map { [$0] } ?? [])
         let images = (manifest.network?.img ?? []).filter(isSafeSource)
         return [
             "default-src 'self'",
