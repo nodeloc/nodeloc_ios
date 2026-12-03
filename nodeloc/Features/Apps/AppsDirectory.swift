@@ -55,6 +55,8 @@ struct AppsDirectoryOverlay: View {
                 ) { launch = nil }
             }
             .gameLauncherSheets(gameLauncher)
+            .onAppear { GamePrewarmer.shared.directoryAppeared() }
+            .onDisappear { GamePrewarmer.shared.directoryDisappeared() }
             .sheet(isPresented: $showAgeGate) { MiniAppAgeGateSheet() }
             .sheet(item: $consentFor) { pending in
                 MiniAppConsentSheet(app: pending.item) {
@@ -627,8 +629,10 @@ struct AppDetailOverlay: View {
     private func autoStartIfAsked() {
         guard app.autoStartAppSlug == slug else { return }
         app.autoStartAppSlug = nil
+        let room = app.autoStartGameRoom
+        app.autoStartGameRoom = nil
         if let item, item.isGame {
-            if FeatureFlags.shared.miniGamesEnabled { gameLauncher.launch(item) }
+            if FeatureFlags.shared.miniGamesEnabled { gameLauncher.launch(item, room: room) }
             return
         }
         guard let item, item.isWebview, FeatureFlags.shared.miniAppsEnabled, installID != nil else { return }

@@ -16,6 +16,8 @@ import SwiftUI
 final class GameLauncher {
     var showsAgeGate = false
     var consentFor: DirectoryApp?
+    /// An invite's room, kept through the consent sheet.
+    private var pendingRoom: String?
 
     /// Consent is keyed by the approved scopes too, so a game that gains a
     /// scope asks again (guideline 4.7.3: consent for each new sharing).
@@ -23,7 +25,7 @@ final class GameLauncher {
         "game.\(app.slug).\((app.approvedScopes ?? []).sorted().joined(separator: ","))"
     }
 
-    func launch(_ app: DirectoryApp) {
+    func launch(_ app: DirectoryApp, room: String? = nil) {
         guard FeatureFlags.shared.miniGamesEnabled else {
             ToastCenter.shared.show(AppString("小游戏暂时不可用"))
             return
@@ -33,28 +35,32 @@ final class GameLauncher {
             return
         }
         guard MiniAppGate.hasConsented(to: Self.consentKey(for: app)) else {
+            pendingRoom = room
             consentFor = app
             return
         }
-        Self.open(app, backend: LiveGameBackend())
+        Self.open(app, backend: LiveGameBackend(), room: room)
     }
 
     func agreed(to app: DirectoryApp) {
         MiniAppGate.recordConsent(for: Self.consentKey(for: app))
         consentFor = nil
+        let room = pendingRoom
+        pendingRoom = nil
         // After the consent sheet has gone, so the container presents from a
         // settled stack.
         Task {
             try? await Task.sleep(for: .milliseconds(400))
-            Self.open(app, backend: LiveGameBackend())
+            Self.open(app, backend: LiveGameBackend(), room: room)
         }
     }
 
     /// Presents the container without any gate. Only `launch` and the debug
     /// harness call this.
-    static func open(_ app: DirectoryApp, backend: GameBackend) {
+    static func open(_ app: DirectoryApp, backend: GameBackend, room: String? = nil) {
+        if GameSession.deliverInvite(slug: app.slug, room: room) { return }
         RecentAppsStore.shared.record(app)
-        let session = GameSession(app: app, backend: backend)
+        let session = GameSession(app: app, backend: backend, launchRoom: room)
         GameHostingController.present(session)
     }
 }
@@ -87,7 +93,7 @@ enum GameScopes {
             "game.realtime": AppString("连接对局服务器与其他玩家实时对战，对局记录会用于反作弊"),
             "game.audio": AppString("播放游戏音效和背景音乐"),
             "game.haptics": AppString("使用震动反馈"),
-            "game.share": AppString("通过系统分享面板邀请好友"),
+            "game.share": AppString("通过站内聊天或系统分享面板邀请好友"),
             "game.energy.read": AppString("查看你的游戏能量余额，领取每日免费游戏能量"),
             "game.energy.stake": AppString("在你确认后，使用游戏能量参加门票场或下注场"),
             "game.energy.pay": AppString("在你确认后，使用游戏能量购买游戏内道具"),

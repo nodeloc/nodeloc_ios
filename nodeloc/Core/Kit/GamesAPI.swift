@@ -84,9 +84,48 @@ nonisolated struct GameWallet: Codable, Sendable {
         let depositToday: Int
         let depositCap: Int
     }
+    /// The reader's own limits (§9.3 自我限制): lower ones apply at once,
+    /// higher ones after 24 hours (`pendingRaiseAt`).
+    nonisolated struct SelfLimits: Codable, Sendable {
+        let stakeCap: Int?
+        let netLossCap: Int?
+        let pendingStakeCap: Int?
+        let pendingNetLossCap: Int?
+        let pendingRaiseAt: String?
+        let pausedUntil: String?
+    }
+    /// The platform defaults the self-limits can only go under.
+    nonisolated struct PlatformCaps: Codable, Sendable {
+        let stakeCap: Int?
+        let netLossCap: Int?
+        let singleHandCap: Int?
+        let depositCap: Int?
+    }
     let balance: Int
     let dailyFreeClaimable: Bool
     let limits: Limits
+    /// Set while the reader has paused staked tables.
+    var pausedUntil: String? = nil
+    var selfLimits: SelfLimits? = nil
+    var platformCaps: PlatformCaps? = nil
+
+    var pausedUntilDate: Date? { GameWallet.date(pausedUntil ?? selfLimits?.pausedUntil) }
+    var isPaused: Bool { (pausedUntilDate ?? .distantPast) > .now }
+
+    static func date(_ string: String?) -> Date? {
+        guard let string else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: string) ?? ISO8601DateFormatter().date(from: string)
+    }
+}
+
+/// `PUT /api/v1/games/wallet/limits` — nil caps mean the platform default;
+/// `pauseDays` is 0, 1, 7 or 30.
+nonisolated struct GameSelfLimitInput: Sendable {
+    var stakeCap: Int?
+    var netLossCap: Int?
+    var pauseDays: Int = 0
 }
 
 nonisolated struct GameDailyGrant: Codable, Sendable {
@@ -166,6 +205,24 @@ extension DiscourseClient {
     /// routes are this client's proposal for §9.4's `claimDaily`/`deposit`.
     func gameWallet() async throws -> GameWallet {
         try await get("api/v1/games/wallet")
+    }
+
+    func setGameSelfLimits(_ input: GameSelfLimitInput) async throws -> GameWallet {
+        var body: [String: Any] = ["pause_days": input.pauseDays]
+        body["stake_cap"] = input.stakeCap.map { $0 as Any } ?? NSNull()
+        body["net_loss_cap"] = input.netLossCap.map { $0 as Any } ?? NSNull()
+        let data = try await send("PUT", "api/v1/games/wallet/limits", json: body)
+        return try NodelocJSON.decode(GameWallet.self, from: data)
+    }
+
+    /// 清除本游戏数据 (§10.5): the server-side cloud save and the game's
+    /// grants (tokens, web refresh tokens) for this account. A server
+    /// without the route answers 404, which is fine — nothing to clear.
+    func clearGameData(slug: String) async throws {
+        do {
+            _ = try await send("DELETE", "api/v1/games/\(Self.pathEscape(slug))/data")
+        } catch DiscourseError.badResponse(404, _, _) {
+        }
     }
 
     func claimGameDaily() async throws -> GameDailyGrant {

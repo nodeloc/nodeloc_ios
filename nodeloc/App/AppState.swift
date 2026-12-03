@@ -700,6 +700,8 @@ final class AppState {
     /// The app page for this slug starts the game as soon as it can, as 开始
     /// would (the sidebar's 最近玩过 rows).
     var autoStartAppSlug: String?
+    /// The room an invite link asked the auto-started game to join.
+    var autoStartGameRoom: String?
     /// A password-reset link opened the app: the set-new-password page.
     var resetPasswordToken: ResetPasswordToken?
     var composePreselectedNode: SidebarNodeSummary?
@@ -900,6 +902,15 @@ final class AppState {
     /// Pushed on the routed page stack, so it opens over whatever is showing —
     /// a pushed topic included. The page loads the app itself.
     func openApp(slug: String) {
+        pushPage(.app(slug: slug, preloaded: nil))
+    }
+
+    /// `/games/<slug>?room=`: hands the room to the game when it is already
+    /// open, else opens its page and starts it (gates included).
+    func openGame(slug: String, room: String?) {
+        if GameSession.deliverInvite(slug: slug, room: room) { return }
+        autoStartAppSlug = slug
+        autoStartGameRoom = room
         pushPage(.app(slug: slug, preloaded: nil))
     }
 

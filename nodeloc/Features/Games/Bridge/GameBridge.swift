@@ -126,6 +126,8 @@ final class GameBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "energy.getWallet", "energy.claimDaily":
             // Reading the wallet is implied by any energy scope.
             return ["game.energy.read", "game.energy.stake", "game.energy.pay"]
+        case "energy.confirmStake":
+            return ["game.energy.stake"]
         case "energy.deposit", "energy.requestPayment":
             // The order kind (ticket vs item) is only known server-side, so
             // either spending scope opens the sheet; the server checks the

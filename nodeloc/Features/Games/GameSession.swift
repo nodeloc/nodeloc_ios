@@ -30,6 +30,24 @@ final class GameSession {
     let app: DirectoryApp
     let backend: GameBackend
     var slug: String { app.slug }
+    /// The room an invite link (`/games/{slug}?room=`) asked to join; the game
+    /// reads it from `nl.system.getInfo().launch` and the entry URL's query.
+    let launchRoom: String?
+
+    /// The game on screen. There is only ever one.
+    private(set) static weak var current: GameSession?
+
+    /// An invite link for the game already open goes to it as an event
+    /// instead of opening it again. True when it was handled here.
+    static func deliverInvite(slug: String, room: String?) -> Bool {
+        guard let session = current, !session.isClosed else { return false }
+        guard session.slug == slug else {
+            session.showToast(AppString("请先退出当前游戏"))
+            return true
+        }
+        if let room { session.bridge?.dispatch("share.invite", data: ["room": room]) }
+        return true
+    }
 
     private(set) var phase: Phase = .preparing(.checking)
     private(set) var loadingProgress: Double = 0
@@ -47,6 +65,11 @@ final class GameSession {
     var externalLink: URL?
     var paymentPrompt: GamePaymentPrompt?
     var depositPrompt: GameDepositPrompt?
+    var stakePrompt: GameStakePrompt?
+    /// Base stakes the reader said not to confirm again this run.
+    var rememberedStakes: Set<Int> = []
+    /// §9.3 连续游戏提醒.
+    var showsPlayReminder = false
     var showsAbout = false
     var showsFlag = false
     var isMuted = false
@@ -71,11 +94,14 @@ final class GameSession {
     private var observers: [NSObjectProtocol] = []
     private var paymentContinuation: CheckedContinuation<Bool, Never>?
     private var depositContinuation: CheckedContinuation<Int?, Never>?
+    private var stakeContinuation: CheckedContinuation<Bool?, Never>?
+    private var playClock: Task<Void, Never>?
     private var isClosed = false
 
-    init(app: DirectoryApp, backend: GameBackend) {
+    init(app: DirectoryApp, backend: GameBackend, launchRoom: String? = nil) {
         self.app = app
         self.backend = backend
+        self.launchRoom = launchRoom
         self.orientation = GamePackageManager.shared.cachedOrientation(app.slug)
     }
 
@@ -89,8 +115,10 @@ final class GameSession {
 
     func start() {
         guard !isClosed else { return }
+        Self.current = self
         GamePackageManager.shared.markRunning(slug, true)
         observeApp()
+        startPlayClock()
         Task { await prepare() }
     }
 
@@ -167,7 +195,11 @@ final class GameSession {
         bridge?.resetModules()
         loadingProgress = 0
         phase = .loading
-        webView.load(URLRequest(url: package.entryURL))
+        var entry = package.entryURL
+        if let launchRoom {
+            entry.append(queryItems: [URLQueryItem(name: "room", value: launchRoom)])
+        }
+        webView.load(URLRequest(url: entry))
         readyTimeout?.cancel()
         readyTimeout = Task { [weak self] in
             try? await Task.sleep(for: Self.readyTimeout)
@@ -209,7 +241,7 @@ final class GameSession {
     }
 
     func askPayment(_ prompt: GamePaymentPrompt) async throws -> Bool {
-        guard paymentContinuation == nil, depositContinuation == nil else {
+        guard paymentContinuation == nil, depositContinuation == nil, stakeContinuation == nil else {
             throw GameBridgeError(.rateLimited, "another confirmation is open")
         }
         return await withCheckedContinuation { continuation in
@@ -218,8 +250,20 @@ final class GameSession {
         }
     }
 
+    /// Nil when declined; otherwise whether to skip asking again for this
+    /// base stake.
+    func askStake(_ prompt: GameStakePrompt) async throws -> Bool? {
+        guard paymentContinuation == nil, depositContinuation == nil, stakeContinuation == nil else {
+            throw GameBridgeError(.rateLimited, "another confirmation is open")
+        }
+        return await withCheckedContinuation { continuation in
+            stakeContinuation = continuation
+            stakePrompt = prompt
+        }
+    }
+
     func askDeposit(_ prompt: GameDepositPrompt) async throws -> Int? {
-        guard paymentContinuation == nil, depositContinuation == nil else {
+        guard paymentContinuation == nil, depositContinuation == nil, stakeContinuation == nil else {
             throw GameBridgeError(.rateLimited, "another confirmation is open")
         }
         return await withCheckedContinuation { continuation in
@@ -240,6 +284,110 @@ final class GameSession {
         depositContinuation?.resume(returning: amount)
         depositContinuation = nil
     }
+
+    func finishStake(_ result: Bool?) {
+        stakePrompt = nil
+        stakeContinuation?.resume(returning: result)
+        stakeContinuation = nil
+    }
+
+    // MARK: Share
+
+    enum ShareChannel { case chat, system }
+
+    /// Non-nil while the 分享到… choice is up.
+    var shareChoiceOpen = false
+    var chatShare: GameChatShare?
+    private var shareChoiceContinuation: CheckedContinuation<ShareChannel?, Never>?
+    private var chatShareContinuation: CheckedContinuation<Bool, Never>?
+
+    /// Chat needs a forum account; without one it's the system sheet.
+    func askShareChannel() async -> ShareChannel? {
+        guard DiscourseAuth.shared.isAuthenticated else { return .system }
+        guard shareChoiceContinuation == nil, chatShareContinuation == nil else { return nil }
+        return await withCheckedContinuation { continuation in
+            shareChoiceContinuation = continuation
+            shareChoiceOpen = true
+        }
+    }
+
+    func finishShareChoice(_ channel: ShareChannel?) {
+        shareChoiceOpen = false
+        shareChoiceContinuation?.resume(returning: channel)
+        shareChoiceContinuation = nil
+    }
+
+    func shareToChat(_ share: GameChatShare) async -> Bool {
+        // Let the choice dialog finish going away first.
+        try? await Task.sleep(for: .milliseconds(350))
+        return await withCheckedContinuation { continuation in
+            chatShareContinuation = continuation
+            chatShare = share
+        }
+    }
+
+    /// Sends the invite to the picked people: one person's direct chat, or a
+    /// group chat for several, as 发起聊天 does.
+    func sendChatShare(_ share: GameChatShare, to usernames: [String]) async -> Bool {
+        do {
+            let client = DiscourseClient()
+            let channel = try await client.createDirectMessageChannel(usernames: usernames)
+            _ = try await client.createChatMessage(channelID: channel.channel.id, message: "\(share.text)\n\(share.link.absoluteString)")
+            showToast(AppString("已发送"))
+            chatShareContinuation?.resume(returning: true)
+            chatShareContinuation = nil
+            return true
+        } catch {
+            showToast(AppString("发送失败"))
+            return false
+        }
+    }
+
+    /// The picker went away, sent or not.
+    func finishChatShare() {
+        chatShare = nil
+        chatShareContinuation?.resume(returning: false)
+        chatShareContinuation = nil
+    }
+
+    // MARK: Play reminder
+
+    /// §9.3: a native reminder after 60 minutes of continuous play. Counts
+    /// foreground time only; a break of 10 minutes or more starts over, and
+    /// the count carries across games and reopenings.
+    static let reminderInterval: TimeInterval = 60 * 60
+    static let breakLength: TimeInterval = 10 * 60
+    private static var playedSeconds: TimeInterval = 0
+    private static var lastPlayed: Date = .distantPast
+
+    private func startPlayClock() {
+        if Date.now.timeIntervalSince(Self.lastPlayed) > Self.breakLength { Self.playedSeconds = 0 }
+        playClock?.cancel()
+        playClock = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled, let self else { return }
+                self.tickPlayClock(30)
+            }
+        }
+    }
+
+    private func tickPlayClock(_ seconds: TimeInterval) {
+        guard UIApplication.shared.applicationState == .active, phase == .running else { return }
+        if Date.now.timeIntervalSince(Self.lastPlayed) > Self.breakLength + seconds { Self.playedSeconds = 0 }
+        Self.playedSeconds += seconds
+        Self.lastPlayed = .now
+        if Self.playedSeconds >= Self.reminderInterval, !showsPlayReminder,
+           paymentPrompt == nil, depositPrompt == nil, stakePrompt == nil {
+            Self.playedSeconds = 0
+            showsPlayReminder = true
+        }
+    }
+
+    #if DEBUG
+    /// Lets the debug menu show the reminder without waiting an hour.
+    func debugTriggerPlayReminder() { showsPlayReminder = true }
+    #endif
 
     // MARK: Failures
 
@@ -265,14 +413,20 @@ final class GameSession {
         audio?.setMuted(muted)
     }
 
-    /// 清除本游戏数据: this game's storage only, then a fresh start.
+    /// 清除本游戏数据 (§5.1, §10.5): this game's web storage, its cloud save
+    /// and grants on the server, the mute setting, and the consent — then
+    /// out, so the next start asks again as for a new game.
     func clearData() async {
         let store = GameWebViewFactory.dataStore(for: slug)
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-        // TODO: also delete the server-side cloud save and revoke consent
-        // (§10.5) once those endpoints exist.
-        showToast(AppString("已清除本游戏数据"))
-        loadEntry()
+        var serverCleared = true
+        do { try await backend.clearData(slug: slug) } catch { serverCleared = false }
+        UserDefaults.standard.removeObject(forKey: "games.audio.muted.\(package?.gameID ?? slug)")
+        MiniAppGate.revokeConsent(for: GameLauncher.consentKey(for: app))
+        ToastCenter.shared.show(serverCleared
+            ? AppString("已清除本游戏数据")
+            : AppString("已清除本机数据，云端数据稍后再试"))
+        close()
     }
 
     // MARK: Exit
@@ -294,6 +448,11 @@ final class GameSession {
         toastTask?.cancel()
         finishPayment(false)
         finishDeposit(nil)
+        finishStake(nil)
+        finishShareChoice(nil)
+        finishChatShare()
+        playClock?.cancel()
+        if Self.current === self { Self.current = nil }
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         audio?.teardown()
@@ -336,6 +495,13 @@ final class GameSession {
         audio?.releaseBuffers()
         bridge?.dispatch("lifecycle.memoryWarning")
     }
+}
+
+/// An invite on its way to forum chat.
+struct GameChatShare: Identifiable {
+    let id = UUID()
+    let text: String
+    let link: URL
 }
 
 private extension GameSession.Phase {

@@ -151,9 +151,13 @@ enum TestGame {
           getWallet: function () { return call('energy.getWallet'); },
           claimDaily: function () { return call('energy.claimDaily'); },
           deposit: function () { return call('energy.deposit', {}, 0); },
-          requestPayment: function (orderToken) { return call('energy.requestPayment', { orderToken: orderToken }, 0); }
+          requestPayment: function (orderToken) { return call('energy.requestPayment', { orderToken: orderToken }, 0); },
+          confirmStake: function (opts) { return call('energy.confirmStake', opts, 0); }
         },
-        share: { invite: function (opts) { return call('share.invite', opts, 0); } },
+        share: {
+          invite: function (opts) { return call('share.invite', opts, 0); },
+          onInvite: function (cb) { (listeners['share.invite'] = listeners['share.invite'] || []).push(cb); }
+        },
         debug: { log: function (message) { fire('debug.log', { message: String(message) }); } }
       };
     })();
@@ -245,6 +249,7 @@ enum TestGame {
         ['领取', function () { run('energy.claimDaily', nl.energy.claimDaily()); }],
         ['兑入', function () { run('energy.deposit', nl.energy.deposit()); }],
         ['门票', function () { run('energy.requestPayment', nl.energy.requestPayment('ticket:50')); }],
+        ['入座', function () { run('energy.confirmStake', nl.energy.confirmStake({ base: 10, cap: 160, title: '初级场' })); }],
         ['分享', function () { run('share.invite', nl.share.invite({ title: '来下一盘', text: '容器测试', roomCode: 'ABC123' })); }],
         ['Toast', function () { nl.ui.toast('来自游戏的提示'); log('ui.toast'); }],
         ['胶囊', function () { run('ui.getCapsuleRect', nl.ui.getCapsuleRect()); }],
@@ -258,6 +263,8 @@ enum TestGame {
         b.addEventListener('click', a[1]); bar.appendChild(b);
       });
 
+      nl.share.onInvite(function (d) { log('event share.invite', d); });
+      log('launch', location.search || '(none)');
       ['pause', 'resume', 'memoryWarning'].forEach(function (evt) {
         nl.lifecycle.on(evt, function (data) { log('event ' + evt, data); });
       });

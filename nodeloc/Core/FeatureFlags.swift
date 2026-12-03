@@ -147,4 +147,9 @@ enum MiniAppGate {
     static func recordConsent(for slug: String) {
         UserDefaults.standard.set(true, forKey: consentKey(slug))
     }
+
+    /// A game's 清除本游戏数据 withdraws its consent too.
+    static func revokeConsent(for slug: String) {
+        UserDefaults.standard.removeObject(forKey: consentKey(slug))
+    }
 }

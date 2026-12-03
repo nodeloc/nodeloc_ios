@@ -75,6 +75,7 @@ final class GameSystemModule: GameBridgeModule {
             "safeArea": ["top": insets.top, "right": insets.right, "bottom": insets.bottom, "left": insets.left],
             "pixelRatio": session.pixelRatio,
             "capabilities": session.bridge?.capabilities ?? [],
+            "launch": session.launchRoom.map { ["room": $0] } ?? [String: String](),
         ]
     }
 }
@@ -203,8 +204,9 @@ final class GameAuthModule: GameBridgeModule {
 
 // MARK: - Share
 
-/// `game.share` (§6.4): the system share sheet with a deep link back into
-/// the game. In-app sharing to chat is a later step.
+/// `game.share` (§6.4): a deep link back into the game, sent either to people
+/// on the forum through chat (a native picker) or through the system share
+/// sheet.
 @MainActor
 final class GameShareModule: GameBridgeModule {
     weak var session: GameSession?
@@ -218,9 +220,9 @@ final class GameShareModule: GameBridgeModule {
     func handle(_ method: String, params: GameBridgeParams) async throws -> Any? {
         guard let session, let presenter = session.presenter else { throw GameBridgeError(.internal, "closed") }
         let title = try params.string("title")
-        let text = params.optionalString("text")
+        let message = [title, params.optionalString("text")].compactMap { $0 }.joined(separator: "\n")
         let link = Self.inviteURL(slug: session.slug, roomCode: params.optionalString("roomCode"))
-        var items: [Any] = [[title, text].compactMap { $0 }.joined(separator: "\n"), link]
+        var items: [Any] = [message, link]
         // Only an image inside the package; never a URL the game picked.
         if let path = params.optionalString("image") {
             guard let file = session.package?.resolve(path), let image = UIImage(contentsOfFile: file.path) else {
@@ -228,9 +230,20 @@ final class GameShareModule: GameBridgeModule {
             }
             items.append(image)
         }
-        // TODO: 站内分享 (send to a forum chat / DM) with a native contact picker.
-        let shared = await Self.present(items: items, from: presenter)
+        let shared = await Self.share(session: session, text: message, link: link, items: items, from: presenter)
         return ["shared": shared]
+    }
+
+    /// Asks where to (when chat is possible), then shares there.
+    static func share(session: GameSession, text: String, link: URL, items: [Any], from presenter: UIViewController) async -> Bool {
+        switch await session.askShareChannel() {
+        case .chat?:
+            return await session.shareToChat(GameChatShare(text: text, link: link))
+        case .system?:
+            return await present(items: items, from: presenter)
+        case nil:
+            return false
+        }
     }
 
     /// `https://www.nodeloc.com/games/{slug}?room={code}` (§6.4).

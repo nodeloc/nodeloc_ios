@@ -76,6 +76,29 @@ struct GameContainerView: View {
         .sheet(item: $session.depositPrompt, onDismiss: { session.finishDeposit(nil) }) { prompt in
             GameDepositSheet(prompt: prompt) { session.finishDeposit($0) }
         }
+        .sheet(item: $session.stakePrompt, onDismiss: { session.finishStake(nil) }) { prompt in
+            GameStakeSheet(gameName: session.app.name, prompt: prompt) { session.finishStake($0) }
+        }
+        .sheet(item: $session.chatShare, onDismiss: { session.finishChatShare() }) { share in
+            ChatUserPickerSheet(title: AppString("发给…"), confirmLabel: AppString("发送")) { usernames in
+                await session.sendChatShare(share, to: usernames)
+            }
+        }
+        .confirmationDialog(
+            AppString("分享到"),
+            isPresented: Binding(get: { session.shareChoiceOpen }, set: { if !$0 { session.finishShareChoice(nil) } }),
+            titleVisibility: .visible
+        ) {
+            Button(AppString("站内聊天")) { session.finishShareChoice(.chat) }
+            Button(AppString("更多分享方式")) { session.finishShareChoice(.system) }
+            Button(AppString("取消"), role: .cancel) { session.finishShareChoice(nil) }
+        }
+        .alert(AppString("休息一下吧"), isPresented: $session.showsPlayReminder) {
+            Button(AppString("继续游戏"), role: .cancel) {}
+            Button(AppString("退出游戏")) { session.requestExit() }
+        } message: {
+            Text(AppString("你已经连续玩了 60 分钟。"))
+        }
         .sheet(isPresented: $session.showsAbout) {
             AppAboutSheet(app: session.app, installID: nil)
         }
@@ -128,6 +151,11 @@ struct GameContainerView: View {
                     Label(AppString("屏蔽作者"), systemImage: "hand.raised")
                 }
             }
+            #if DEBUG
+            Button { session.debugTriggerPlayReminder() } label: {
+                Label("DEBUG 休息提醒", systemImage: "timer")
+            }
+            #endif
             Button(role: .destructive) {
                 Task { await session.clearData() }
             } label: {
@@ -142,7 +170,12 @@ struct GameContainerView: View {
     private func shareGame() async {
         guard let presenter = session.presenter else { return }
         let link = GameShareModule.inviteURL(slug: session.slug, roomCode: nil)
-        _ = await GameShareModule.present(items: [session.app.name, link], from: presenter)
+        // After the menu has closed, so the choice dialog has somewhere to go.
+        try? await Task.sleep(for: .milliseconds(300))
+        _ = await GameShareModule.share(
+            session: session, text: session.app.name, link: link,
+            items: [session.app.name, link], from: presenter
+        )
     }
 }
 
@@ -278,6 +311,76 @@ struct GamePaymentSheet: View {
         case "stake": return AppString("底注")
         default: return prompt.order.kind
         }
+    }
+}
+
+/// §9.4 下注场入座确认: the base stake, the most one hand can lose, and what is
+/// left of today's limits. "Don't ask again" holds for this base stake until
+/// the game is closed.
+struct GameStakeSheet: View {
+    let gameName: String
+    let prompt: GameStakePrompt
+    let onFinish: (Bool?) -> Void
+    @State private var remember = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent(AppString("游戏"), value: gameName)
+                    if let title = prompt.title {
+                        LabeledContent(AppString("牌桌"), value: title)
+                    }
+                    LabeledContent(AppString("底注")) {
+                        Text(AppString("\(prompt.base) 游戏能量")).fontWeight(.semibold)
+                    }
+                    LabeledContent(AppString("单局最多输"), value: AppString("\(prompt.cap) 游戏能量"))
+                    if let wallet = prompt.wallet {
+                        LabeledContent(AppString("当前余额"), value: AppString("\(wallet.balance) 游戏能量"))
+                    }
+                }
+                if prompt.wallet != nil {
+                    Section(AppString("今日剩余额度")) {
+                        if let stake = prompt.remainingStake {
+                            LabeledContent(AppString("还可下注"), value: String(stake))
+                        }
+                        if let loss = prompt.remainingLoss {
+                            LabeledContent(AppString("还可净输"), value: String(loss))
+                        }
+                    }
+                }
+                Section {
+                    Toggle(AppString("本次游戏同一底注不再确认"), isOn: $remember)
+                } footer: {
+                    Text(footer)
+                }
+            }
+            .navigationTitle(AppString("确认入座"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppString("取消")) { onFinish(nil) }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppString("入座")) { onFinish(remember) }
+                        .disabled(prompt.blocked)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var footer: String {
+        if prompt.wallet?.isPaused == true {
+            return AppString("你已暂停下注场，期间只能进练习场。")
+        }
+        if prompt.isOverLimits {
+            return AppString("今天的额度不够这张牌桌，可以去练习场。")
+        }
+        if prompt.isShortOfBalance {
+            return AppString("入座会先冻结单局最多可能输的游戏能量，你的余额不够。可以领取免费游戏能量或去练习场。")
+        }
+        return AppString("输赢按底注和倍数结算，单局封顶。游戏能量只能在游戏中使用，不能转给他人。")
     }
 }
 

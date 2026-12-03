@@ -31,6 +31,27 @@ struct GameDepositPrompt: Identifiable {
     var maximum: Int { max(0, min(communityBalance, remainingToday)) }
 }
 
+/// §9.4: before sitting at a staked table — the base stake, the most one hand
+/// can cost, and what today's limits still allow.
+struct GameStakePrompt: Identifiable {
+    let id = UUID()
+    let base: Int
+    /// The most one hand can lose (base × the table's cap multiple, at most
+    /// the platform's single-hand cap).
+    let cap: Int
+    let title: String?
+    let wallet: GameWallet?
+
+    var remainingStake: Int? { wallet.map { max(0, $0.limits.stakeCap - $0.limits.stakeToday) } }
+    var remainingLoss: Int? { wallet.map { max(0, $0.limits.netLossCap - $0.limits.netLossToday) } }
+    /// Whether today's limits already rule the table out; the server would
+    /// refuse the seat anyway.
+    var blocked: Bool { isOverLimits || isShortOfBalance || wallet?.isPaused == true }
+    var isOverLimits: Bool { (remainingStake ?? .max) < base || (remainingLoss ?? .max) <= 0 }
+    /// The seat holds the most one hand can lose.
+    var isShortOfBalance: Bool { (wallet?.balance ?? .max) < cap }
+}
+
 @MainActor
 final class GameEnergyModule: GameBridgeModule {
     weak var session: GameSession?
@@ -39,7 +60,9 @@ final class GameEnergyModule: GameBridgeModule {
         self.session = session
     }
 
-    let methods: Set<String> = ["energy.getWallet", "energy.claimDaily", "energy.deposit", "energy.requestPayment"]
+    let methods: Set<String> = [
+        "energy.getWallet", "energy.claimDaily", "energy.deposit", "energy.requestPayment", "energy.confirmStake",
+    ]
 
     func handle(_ method: String, params: GameBridgeParams) async throws -> Any? {
         guard let session else { throw GameBridgeError(.internal, "closed") }
@@ -75,6 +98,23 @@ final class GameEnergyModule: GameBridgeModule {
                 }
                 let confirmed = try await backend.confirmOrder(id: order.id)
                 return ["status": confirmed.status, "orderId": confirmed.orderId]
+            case "energy.confirmStake":
+                guard let base = params.int("base") else { throw GameBridgeError.invalid("base") }
+                let cap = params.int("cap") ?? base
+                guard base > 0, cap >= base, cap <= 1_000_000 else { throw GameBridgeError.invalid("base/cap") }
+                // 「本次游戏同一底注不再确认」
+                if session.rememberedStakes.contains(base) { return ["confirmed": true, "remembered": true] }
+                let wallet = try? await backend.wallet()
+                let prompt = GameStakePrompt(
+                    base: base, cap: cap,
+                    title: params.optionalString("title").map { String($0.prefix(40)) },
+                    wallet: wallet
+                )
+                guard let remember = try await session.askStake(prompt) else {
+                    throw GameBridgeError(.userCancelled)
+                }
+                if remember { session.rememberedStakes.insert(base) }
+                return ["confirmed": true, "remembered": false]
             default:
                 throw GameBridgeError(.notSupported, method)
             }
@@ -84,7 +124,7 @@ final class GameEnergyModule: GameBridgeModule {
     }
 
     static func json(_ wallet: GameWallet) -> [String: Any] {
-        [
+        var json: [String: Any] = [
             "balance": wallet.balance,
             "dailyFreeClaimable": wallet.dailyFreeClaimable,
             "limits": [
@@ -96,5 +136,9 @@ final class GameEnergyModule: GameBridgeModule {
                 "depositCap": wallet.limits.depositCap,
             ],
         ]
+        if let paused = wallet.pausedUntilDate, paused > .now {
+            json["pausedUntil"] = paused.timeIntervalSince1970 * 1000
+        }
+        return json
     }
 }
