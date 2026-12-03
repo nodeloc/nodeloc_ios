@@ -162,6 +162,9 @@ struct AppsDirectoryOverlay: View {
                 }
                 .accessibilityLabel(AppString("搜索应用"))
             }
+            #if DEBUG
+            ToolbarItem(placement: .topBarTrailing) { GameDebugMenu() }
+            #endif
         }
         .inPageNavigation(navigation)
         .task { await store.load() }
