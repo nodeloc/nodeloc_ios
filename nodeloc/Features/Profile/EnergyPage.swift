@@ -382,6 +382,9 @@ struct EnergyPage: View {
                 Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
             }
             .padding(.top, 16)
+
+            GameEnergyLine(onDark: true)
+                .padding(.top, 12)
         }
         .foregroundStyle(.white)
         .padding(16)
@@ -907,6 +910,21 @@ struct EnergyTabHeader: View {
     @State private var rank: Int?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            GameEnergyLine(onDark: false)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .task {
+            rank = (try? await DiscourseClient().leaderboard(period: .all, page: 1, limit: 1))?.me?.rank
+        }
+    }
+
+    private var header: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(AppString("当前能量"))
@@ -936,13 +954,45 @@ struct EnergyTabHeader: View {
             }
             .buttonStyle(FilledButtonStyle())
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
+    }
+}
+
+/// §9.2 展示: the one-way game wallet under the community balance — its own
+/// line, never added to it, and not on any 财富榜. Opens 设置 › 小游戏. Shown
+/// only when games are on and the reader has a wallet worth showing.
+struct GameEnergyLine: View {
+    @Environment(AppState.self) private var app
+    let onDark: Bool
+    @State private var balance: Int?
+
+    var body: some View {
+        Group {
+            if let balance {
+                Button {
+                    app.pushPage(.settingsAccount(.games))
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "gamecontroller.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(AppString("游戏能量"))
+                        Spacer(minLength: 8)
+                        Text(EnergyFormat.grouped(balance))
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .font(Theme.body(13))
+                    .foregroundStyle(onDark ? EnergyPalette.nightMuted : Theme.textMuted)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(AppString("游戏能量 \(balance)"))
+            }
+        }
         .task {
-            rank = (try? await DiscourseClient().leaderboard(period: .all, page: 1, limit: 1))?.me?.rank
+            guard FeatureFlags.shared.miniGamesEnabled, DiscourseAuth.shared.isAuthenticated else { return }
+            balance = try? await DiscourseClient().gameWallet().balance
         }
     }
 }

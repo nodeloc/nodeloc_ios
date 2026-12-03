@@ -106,6 +106,7 @@ struct RoutedPageStack: View {
             case .postSource: return AppString("发帖来源")
             case .blockedUsers: return AppString("屏蔽的用户")
             case .deleteAccount: return AppString("注销账号")
+            case .games: return AppString("小游戏")
             }
         }
     }
