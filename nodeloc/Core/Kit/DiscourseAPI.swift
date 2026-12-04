@@ -2207,7 +2207,7 @@ struct DiscourseClient {
         return try Self.shaped([
             "mini_apps_enabled": flags.flags["mini_apps"] ?? flags.flags["mini_apps_enabled"] ?? true,
             "lottery_enabled": flags.flags["lottery"] ?? flags.flags["lottery_enabled"] ?? true,
-            "mini_games_enabled": flags.flags["mini_games"] ?? flags.flags["mini_games_enabled"] ?? true,
+            "mini_games_enabled": flags.flags["mini_games"] ?? flags.flags["mini_games_enabled"] ?? false,
             "profile_aggregate": false,
         ])
     }

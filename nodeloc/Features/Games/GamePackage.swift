@@ -98,15 +98,11 @@ nonisolated final class GamePackage: Sendable {
 /// Verifies `_signature/files.json.sig` (Ed25519 over the exact bytes of
 /// `files.json`) against the platform keys built into the app.
 nonisolated enum GameSignature {
-    /// Two slots so the platform key can be rotated: ship the new key in one
-    /// release, start signing with it in a later one.
-    ///
-    /// PLACEHOLDERS. These are freshly generated public keys whose private
-    /// halves were discarded, so nothing verifies against them until the real
-    /// platform keys (held in the backend's KMS) replace them.
+    /// The production platform key (key version 1; its private half lives
+    /// only in the server's environment). To rotate, add the next key as a
+    /// second entry in one release and start signing with it in a later one.
     static let platformKeys: [String] = [
-        "OGQKczyShfndgnaEie3wPut1g7FYmC4T56qkVqH2Eyo=",
-        "xlaCsMf3l3jDVgU4DXGebc85O8tgOjSH9vOKONaXj04=",
+        "uwWI8BJqdzx5Zv22xcVZ3EYixuMmYC7HzZh4FBqCwGE=",
     ]
 
     static var platformPublicKeys: [Curve25519.Signing.PublicKey] {
