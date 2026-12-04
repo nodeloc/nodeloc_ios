@@ -24,6 +24,9 @@ nonisolated enum GameBridgeErrorCode: String, Sendable {
     case notSupported = "NOT_SUPPORTED"
     case scopeDenied = "SCOPE_DENIED"
     case userCancelled = "USER_CANCELLED"
+    /// Not signed in to the forum, or the session expired (the token call got
+    /// a 401). The game shows its sign-in screen and calls `auth.login`.
+    case authRequired = "AUTH_REQUIRED"
     case invalidParams = "INVALID_PARAMS"
     case rateLimited = "RATE_LIMITED"
     case network = "NETWORK"
@@ -47,6 +50,7 @@ nonisolated struct GameBridgeError: Error, Sendable {
         if let api = error as? DiscourseError {
             if case .transport = api { return GameBridgeError(.network, api.localizedDescription) }
             if api.statusCode == 429 { return GameBridgeError(.rateLimited, api.localizedDescription) }
+            if api.statusCode == 401 { return GameBridgeError(.authRequired, AppString("请先登录")) }
             return GameBridgeError(.internal, api.localizedDescription)
         }
         return GameBridgeError(.internal, error.localizedDescription)

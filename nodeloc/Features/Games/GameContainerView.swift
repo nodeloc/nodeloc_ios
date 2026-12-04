@@ -93,6 +93,19 @@ struct GameContainerView: View {
             Button(AppString("更多分享方式")) { session.finishShareChoice(.system) }
             Button(AppString("取消"), role: .cancel) { session.finishShareChoice(nil) }
         }
+        .alert(
+            AppString("请先登录后再玩游戏"),
+            isPresented: Binding(get: { session.showsSignInPrompt }, set: { if !$0 { session.showsSignInPrompt = false } })
+        ) {
+            Button(AppString("取消"), role: .cancel) { session.finishSignIn() }
+            Button(AppString("去登录")) { session.startSignIn() }
+        } message: {
+            Text(AppString("登录 NodeLoc 账号后就能匹配对局、开好友房。"))
+        }
+        .fullScreenCover(isPresented: $session.showsSignIn, onDismiss: { session.finishSignIn() }) {
+            AuthFlowOverlay(onDismiss: { session.showsSignIn = false })
+                .environment(session.appState ?? AppState())
+        }
         .alert(AppString("休息一下吧"), isPresented: $session.showsPlayReminder) {
             Button(AppString("继续游戏"), role: .cancel) {}
             Button(AppString("退出游戏")) { session.requestExit() }

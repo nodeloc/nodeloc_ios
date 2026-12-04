@@ -2,8 +2,9 @@
 //  GameLauncher.swift
 //  nodeloc
 //
-//  Starting a game (docs/game-container-design.md §5.1): kill switch → the
-//  declared-age gate → this game's consent → the container. The gates are the
+//  Starting a game (docs/game-container-design.md §5.1): kill switch → signed
+//  in (请先登录后再玩游戏 → the app's sign-in flow) → the declared-age gate →
+//  this game's consent → the container. The gates are the
 //  mini apps' own (`MiniAppGate`, `MiniAppAgeGateSheet`,
 //  `MiniAppConsentSheet`); the package is fetched inside the container, where
 //  its progress shows on the loading screen.
@@ -16,8 +17,14 @@ import SwiftUI
 final class GameLauncher {
     var showsAgeGate = false
     var consentFor: DirectoryApp?
-    /// An invite's room, kept through the consent sheet.
+    /// 请先登录后再玩游戏 is up for this game.
+    var signInFor: DirectoryApp?
+    /// An invite's room, kept through the consent sheet and sign-in.
     private var pendingRoom: String?
+    /// The game to start once sign-in finishes.
+    private var afterSignIn: DirectoryApp?
+    /// Set by the sheets modifier; the container shows sign-in with it.
+    weak var appState: AppState?
 
     /// Consent is keyed by the approved scopes too, so a game that gains a
     /// scope asks again (guideline 4.7.3: consent for each new sharing).
@@ -30,6 +37,11 @@ final class GameLauncher {
             ToastCenter.shared.show(AppString("小游戏暂时不可用"))
             return
         }
+        guard DiscourseAuth.shared.isAuthenticated else {
+            pendingRoom = room
+            signInFor = app
+            return
+        }
         guard MiniAppGate.isAgeSatisfied else {
             showsAgeGate = true
             return
@@ -39,7 +51,33 @@ final class GameLauncher {
             consentFor = app
             return
         }
-        Self.open(app, backend: LiveGameBackend(), room: room)
+        Self.open(app, backend: LiveGameBackend(), room: room, appState: appState)
+    }
+
+    /// 去登录: the app's sign-in flow; the game starts once it succeeds.
+    func signIn(with state: AppState) {
+        afterSignIn = signInFor
+        signInFor = nil
+        presentAuth(state, mode: .login)
+    }
+
+    func cancelSignIn() {
+        signInFor = nil
+        pendingRoom = nil
+    }
+
+    /// Sign-in state changed: carry on with the game that asked for it.
+    func signInChanged(_ signedIn: Bool) {
+        guard let app = afterSignIn else { return }
+        afterSignIn = nil
+        guard signedIn else { pendingRoom = nil; return }
+        let room = pendingRoom
+        pendingRoom = nil
+        Task {
+            // Let the sign-in overlay finish going away.
+            try? await Task.sleep(for: .milliseconds(450))
+            launch(app, room: room)
+        }
     }
 
     func agreed(to app: DirectoryApp) {
@@ -51,16 +89,17 @@ final class GameLauncher {
         // settled stack.
         Task {
             try? await Task.sleep(for: .milliseconds(400))
-            Self.open(app, backend: LiveGameBackend(), room: room)
+            Self.open(app, backend: LiveGameBackend(), room: room, appState: self.appState)
         }
     }
 
     /// Presents the container without any gate. Only `launch` and the debug
     /// harness call this.
-    static func open(_ app: DirectoryApp, backend: GameBackend, room: String? = nil) {
+    static func open(_ app: DirectoryApp, backend: GameBackend, room: String? = nil, appState: AppState? = nil) {
         if GameSession.deliverInvite(slug: app.slug, room: room) { return }
         RecentAppsStore.shared.record(app)
         let session = GameSession(app: app, backend: backend, launchRoom: room)
+        session.appState = appState
         GameHostingController.present(session)
     }
 }
@@ -74,9 +113,25 @@ extension View {
 
 private struct GameLauncherSheets: ViewModifier {
     @Bindable var launcher: GameLauncher
+    @Environment(AppState.self) private var appState
 
     func body(content: Content) -> some View {
         content
+            .onAppear { launcher.appState = appState }
+            .alert(
+                AppString("请先登录后再玩游戏"),
+                isPresented: Binding(get: { launcher.signInFor != nil }, set: { _ in })  // the buttons clear it
+            ) {
+                Button(AppString("取消"), role: .cancel) { launcher.cancelSignIn() }
+                Button(AppString("去登录")) { launcher.signIn(with: appState) }
+            } message: {
+                Text(AppString("登录 NodeLoc 账号后就能匹配对局、开好友房。"))
+            }
+            .onChange(of: DiscourseAuth.shared.isAuthenticated) { _, signedIn in launcher.signInChanged(signedIn) }
+            .onChange(of: appState.overlay == nil) { _, closed in
+                // The sign-in overlay went away without signing in.
+                if closed, !DiscourseAuth.shared.isAuthenticated { launcher.signInChanged(false) }
+            }
             .sheet(isPresented: $launcher.showsAgeGate) { MiniAppAgeGateSheet() }
             .sheet(item: $launcher.consentFor) { app in
                 MiniAppConsentSheet(app: app) { launcher.agreed(to: app) }

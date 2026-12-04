@@ -152,9 +152,16 @@ final class GameAuthModule: GameBridgeModule {
         self.session = session
     }
 
-    let methods: Set<String> = ["auth.getUser", "auth.getToken"]
+    let methods: Set<String> = ["auth.getUser", "auth.getToken", "auth.login"]
 
     func handle(_ method: String, params: GameBridgeParams) async throws -> Any? {
+        if method == "auth.login" {
+            // The game's own 登录 button. On success the session reloads the
+            // game, so this reply rarely reaches anyone.
+            guard let session else { throw GameBridgeError(.internal, "closed") }
+            guard await session.requestSignIn() else { throw GameBridgeError(.userCancelled) }
+            return ["signedIn": true] as [String: Any]
+        }
         let grant = try await currentGrant()
         switch method {
         case "auth.getUser":
@@ -181,7 +188,8 @@ final class GameAuthModule: GameBridgeModule {
         if let pending { return try await pending.value }
         guard let session, let build = session.package?.build else { throw GameBridgeError(.internal, "not ready") }
         guard DiscourseAuth.shared.isAuthenticated || session.backend.allowsUnsignedPackages else {
-            throw GameBridgeError(.scopeDenied, AppString("登录后才能使用"))
+            session.offerSignIn()
+            throw GameBridgeError(.authRequired, AppString("请先登录"))
         }
         let backend = session.backend
         let slug = session.slug
@@ -193,13 +201,18 @@ final class GameAuthModule: GameBridgeModule {
             grant = fresh
             return fresh
         } catch {
-            throw GameBridgeError.from(error)
+            let bridgeError = GameBridgeError.from(error)
+            // The forum session expired under the game: ask once, natively.
+            if bridgeError.code == .authRequired { session.offerSignIn() }
+            throw bridgeError
         }
     }
 
     func reset() {
         pending?.cancel()
         pending = nil
+        // A reload may follow a sign-in as someone else.
+        grant = nil
     }
 }
 

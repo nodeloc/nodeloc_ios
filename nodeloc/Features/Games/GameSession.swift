@@ -83,6 +83,14 @@ final class GameSession {
 
     /// The hosting controller, for share sheets and dismissal.
     weak var presenter: UIViewController?
+    /// The app's state, for the sign-in flow shown over the game.
+    weak var appState: AppState?
+
+    /// 请先登录后再玩游戏 is up (the native prompt).
+    var showsSignInPrompt = false
+    /// The sign-in flow is up over the game.
+    var showsSignIn = false
+    private var signInContinuations: [CheckedContinuation<Bool, Never>] = []
     /// Asks the hosting controller to apply a new orientation.
     var onOrientationChange: ((String?) -> Void)?
     /// Dismisses the container.
@@ -317,6 +325,45 @@ final class GameSession {
 
     enum ShareChannel { case chat, system }
 
+    // MARK: Sign-in
+
+    /// Asks the reader to sign in, without waiting: the token call that found
+    /// no session has already failed with AUTH_REQUIRED.
+    func offerSignIn() {
+        Task { _ = await requestSignIn() }
+    }
+
+    /// 请先登录后再玩游戏 → the app's sign-in flow. True once signed in; the
+    /// game is then reloaded so it starts over as that user.
+    func requestSignIn() async -> Bool {
+        if DiscourseAuth.shared.isAuthenticated { return true }
+        guard !isClosed else { return false }
+        return await withCheckedContinuation { continuation in
+            signInContinuations.append(continuation)
+            if !showsSignInPrompt && !showsSignIn { showsSignInPrompt = true }
+        }
+    }
+
+    /// 去登录 on the prompt: the sign-in flow, after the alert has gone.
+    func startSignIn() {
+        showsSignInPrompt = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            showsSignIn = true
+        }
+    }
+
+    /// 取消 on the prompt, or the sign-in flow went away.
+    func finishSignIn() {
+        showsSignInPrompt = false
+        showsSignIn = false
+        let signedIn = DiscourseAuth.shared.isAuthenticated
+        let waiting = signInContinuations
+        signInContinuations = []
+        waiting.forEach { $0.resume(returning: signedIn) }
+        if signedIn, !isClosed { loadEntry() }
+    }
+
     /// Non-nil while the 分享到… choice is up.
     var shareChoiceOpen = false
     var chatShare: GameChatShare?
@@ -473,6 +520,7 @@ final class GameSession {
         finishStake(nil)
         finishShareChoice(nil)
         finishChatShare()
+        finishSignIn()
         playClock?.cancel()
         if Self.current === self { Self.current = nil }
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
