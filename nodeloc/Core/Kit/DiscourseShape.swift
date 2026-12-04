@@ -300,8 +300,9 @@ enum DiscourseShape {
             object["flair_name"] = group.label ?? group.name
         }
         // The author's own badge in this post's node (节点用户标识), drawn
-        // like a tag. Per node, so it only ever comes with a node's posts;
-        // `/thread` rows lack it, so they fall back to the topic's cache.
+        // like a tag. Per node, so it only ever comes with a node's posts.
+        // `/thread` and `/replies` carry it too; the topic's cache covers
+        // rows from a server that doesn't send it yet.
         let flair = post.authorFlair ?? topicID.flatMap { state.authorFlair(topicID: $0, username: post.author) }
         if let flair, let text = flair.text, !text.isEmpty {
             object["node_flair"] = [
