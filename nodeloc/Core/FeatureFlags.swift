@@ -36,7 +36,9 @@ final class FeatureFlags {
     private(set) var lotteryEnabled: Bool
 
     /// Running games in the native game container (`mini_games`). Separate
-    /// from `miniAppsEnabled` so either can be pulled without the other.
+    /// from `miniAppsEnabled` so either can be pulled without the other. Off
+    /// until the server sends the flag: a server without the games API must
+    /// never show the container.
     private(set) var miniGamesEnabled: Bool
 
     /// Whether the profile page may use `/mobile/profile.json` instead of
@@ -59,7 +61,7 @@ final class FeatureFlags {
         let defaults = UserDefaults.standard
         miniAppsEnabled = defaults.object(forKey: Key.miniApps) as? Bool ?? true
         lotteryEnabled = defaults.object(forKey: Key.lottery) as? Bool ?? true
-        miniGamesEnabled = defaults.object(forKey: Key.miniGames) as? Bool ?? true
+        miniGamesEnabled = defaults.object(forKey: Key.miniGames) as? Bool ?? false
         profileAggregateEnabled = defaults.object(forKey: Key.profileAggregate) as? Bool ?? false
     }
 
