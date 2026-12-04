@@ -115,9 +115,10 @@ struct ContentView: View {
         }
         // The routed page stack: profiles, nodes, posts, custom feeds, apps and
         // group inboxes opened from anywhere, one cover, one navigation stack —
-        // see `AppState.pageStack`.
+        // see `AppState.pageStack`. Not while `MainView` is drawing the stack
+        // in its content column beside the pinned sidebar instead.
         .fullScreenCover(isPresented: Binding(
-            get: { !app.pageStack.isEmpty },
+            get: { !app.pageStack.isEmpty && !app.pageStackInColumn },
             set: { if !$0 { app.pageStack.removeAll() } }
         )) {
             RoutedPageStack()

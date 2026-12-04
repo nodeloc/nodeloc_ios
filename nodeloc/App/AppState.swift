@@ -963,6 +963,26 @@ final class AppState {
     /// of the last and ‹ goes back exactly one step.
     var pageStack: [RoutedPage] = []
 
+    /// Where the page stack is drawn: `MainView`'s content column beside the
+    /// pinned sidebar (iPad landscape), or a `ContentView` cover everywhere
+    /// else. In the column a post opens in the right-hand pane and the sidebar
+    /// stays put; as a cover it would hide the sidebar.
+    ///
+    /// Decided once, when the first page goes up, for the same reason as
+    /// `routedPageInColumn`: moving a live stack between presenters would
+    /// rebuild every page on it.
+    var pageStackInColumn = false
+
+    /// Back to the feed beside the pinned sidebar: whatever the column is
+    /// showing in front of it goes. Only the column's own pages, never a cover.
+    func closeColumnPages() {
+        if pageStackInColumn { pageStack.removeAll() }
+        guard routedPageInColumn else { return }
+        routedNodeSlug = nil
+        routedProfile = nil
+        routedCustomFeed = nil
+    }
+
     func pushPage(_ kind: RoutedPage.Kind) {
         // Whatever had focus underneath (the search field) must not get it
         // back when this cover goes away.
@@ -982,7 +1002,10 @@ final class AppState {
         // rather than the cover sliding up from the bottom.
         var instant = Transaction()
         instant.disablesAnimations = true
-        withTransaction(instant) { pageStack = [RoutedPage(kind: .base)] }
+        withTransaction(instant) {
+            pageStackInColumn = prefersColumnPresentation
+            pageStack = [RoutedPage(kind: .base)]
+        }
         DispatchQueue.main.async { [self] in
             guard pageStack.count == 1, case .base = pageStack[0].kind else { return }
             pageStack.append(RoutedPage(kind: kind))
