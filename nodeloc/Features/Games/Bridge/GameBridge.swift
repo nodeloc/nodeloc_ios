@@ -127,7 +127,7 @@ final class GameBridge: NSObject, WKScriptMessageHandlerWithReply {
         if method.hasPrefix("auth.") { return ["game.identity"] }
         if method.hasPrefix("share.") { return ["game.share"] }
         switch method {
-        case "energy.getWallet", "energy.claimDaily":
+        case "energy.getWallet", "energy.getHistory", "energy.claimDaily", "energy.withdraw":
             // Reading the wallet is implied by any energy scope.
             return ["game.energy.read", "game.energy.stake", "game.energy.pay"]
         case "energy.confirmStake":
