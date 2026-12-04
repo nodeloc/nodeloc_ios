@@ -35,6 +35,10 @@ final class FeatureFlags {
     /// costs nothing, so they aren't a contest.
     private(set) var lotteryEnabled: Bool
 
+    /// Running games in the native game container (`mini_games`). Separate
+    /// from `miniAppsEnabled` so either can be pulled without the other.
+    private(set) var miniGamesEnabled: Bool
+
     /// Whether the profile page may use `/mobile/profile.json` instead of
     /// fanning out to five endpoints.
     ///
@@ -47,6 +51,7 @@ final class FeatureFlags {
     private enum Key {
         static let miniApps = "app.flags.miniApps"
         static let lottery = "app.flags.lottery"
+        static let miniGames = "app.flags.miniGames"
         static let profileAggregate = "app.flags.profileAggregate"
     }
 
@@ -54,6 +59,7 @@ final class FeatureFlags {
         let defaults = UserDefaults.standard
         miniAppsEnabled = defaults.object(forKey: Key.miniApps) as? Bool ?? true
         lotteryEnabled = defaults.object(forKey: Key.lottery) as? Bool ?? true
+        miniGamesEnabled = defaults.object(forKey: Key.miniGames) as? Bool ?? true
         profileAggregateEnabled = defaults.object(forKey: Key.profileAggregate) as? Bool ?? false
     }
 
@@ -74,6 +80,10 @@ final class FeatureFlags {
             lotteryEnabled = value
             defaults.set(value, forKey: Key.lottery)
         }
+        if let value = config.miniGamesEnabled {
+            miniGamesEnabled = value
+            defaults.set(value, forKey: Key.miniGames)
+        }
         if let value = config.profileAggregate {
             profileAggregateEnabled = value
             defaults.set(value, forKey: Key.profileAggregate)
@@ -93,7 +103,10 @@ final class FeatureFlags {
 enum MiniAppGate {
     /// Must match the app's App Store age rating. Raising the rating without
     /// raising this would let under-age users into software the rating covers.
-    static let minimumAge = 17
+    ///
+    /// 18 since games with energy stakes ("frequent simulated gambling") put
+    /// the whole app at 18+ (docs/game-container-design.md §9.6).
+    static let minimumAge = 18
 
     private static let ageKey = "app.miniapp.declaredBirthYear"
     private static func consentKey(_ slug: String) -> String { "app.miniapp.consent.\(slug)" }
@@ -133,5 +146,10 @@ enum MiniAppGate {
 
     static func recordConsent(for slug: String) {
         UserDefaults.standard.set(true, forKey: consentKey(slug))
+    }
+
+    /// A game's 清除本游戏数据 withdraws its consent too.
+    static func revokeConsent(for slug: String) {
+        UserDefaults.standard.removeObject(forKey: consentKey(slug))
     }
 }

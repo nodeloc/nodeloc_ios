@@ -11,7 +11,7 @@ import SwiftUI
 
 /// The account sub-pages of Settings, each pushed on the app's page stack.
 enum SettingsAccountPage: String, Identifiable {
-    case profile, associatedAccounts, security, pushNotifications, postSource, blockedUsers, deleteAccount
+    case profile, associatedAccounts, security, pushNotifications, postSource, blockedUsers, deleteAccount, games
     var id: String { rawValue }
 }
 
@@ -80,6 +80,15 @@ struct SettingsOverlay: View {
                 }
             }
 
+            // 游戏能量、自我限制、游戏缓存 (docs/game-container-design.md §4.2, §9.3).
+            if FeatureFlags.shared.miniGamesEnabled || GamePackageManager.shared.totalBytes > 0 {
+                SettingsSection(title: AppString("小游戏")) {
+                    SettingsNavRow(title: AppString("游戏能量、限额与缓存"), icon: "gamecontroller") {
+                        app.pushPage(.settingsAccount(.games))
+                    }
+                }
+            }
+
             Section {
                 if !isSignedIn {
                     SettingsNavRow(title: AppString("登录"), icon: "person.crop.circle") {
@@ -127,6 +136,7 @@ struct SettingsOverlay: View {
         case .postSource: PostSourcePage(onClose: onClose)
         case .blockedUsers: BlockedUsersPage(onClose: onClose)
         case .deleteAccount: DeleteAccountPage(onClose: onClose)
+        case .games: GameSettingsPage(onClose: onClose)
         }
     }
 

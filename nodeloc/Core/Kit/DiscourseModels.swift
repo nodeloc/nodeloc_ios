@@ -1695,6 +1695,8 @@ struct BadgeCustomStyle: Decodable {
 /// override, and so adding a flag later doesn't break older builds.
 struct FeatureFlagConfig: Decodable {
     let miniAppsEnabled: Bool?
+    /// The game container (`surface == "game"`), switched apart from mini apps.
+    var miniGamesEnabled: Bool? = nil
     let lotteryEnabled: Bool?
     /// Whether `/mobile/profile.json` is deployed. Unlike the two above, this
     /// one stays off until the server says otherwise — see `FeatureFlags`.
@@ -1770,6 +1772,9 @@ struct DirectoryApp: Decodable, Identifiable, Hashable {
     var kind: String? = nil
 
     var isWebview: Bool { surface == "webview" }
+    /// Runs in the native game container (`Features/Games`) rather than the
+    /// mini-app web view.
+    var isGame: Bool { surface == "game" }
 
     /// Topic id parsed out of `home_url`, used to open the discussion and to
     /// resolve the app's install id.

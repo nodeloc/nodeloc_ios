@@ -36,6 +36,9 @@ enum LinkRouter {
         /// universal link per app, so this has to resolve natively rather than
         /// fall through to the web view.
         case app(slug: String)
+        /// `/games/<slug>?room=<code>` — a game invite (§6.4 `nl.share.invite`):
+        /// opens the game, which joins the room.
+        case game(slug: String, room: String?)
         /// A group's PM inbox (staff/moderators), where group-message
         /// notifications point; opens the inbox filtered to that group.
         case groupInbox(group: String)
@@ -108,6 +111,13 @@ enum LinkRouter {
             if segments.count == 2 || profileTabs.contains(segments[2]) {
                 return .profile(username: segments[1])
             }
+        }
+
+        // /games/<slug>?room=<code>, the invite links games share. "pay" and
+        // "deposit" are the web confirmation pages, not games.
+        if segments.first == "games", segments.count == 2, !["pay", "deposit"].contains(segments[1]) {
+            let room = query.first(where: { $0.name == "room" })?.value.flatMap { $0.isEmpty ? nil : String($0.prefix(64)) }
+            return .game(slug: segments[1], room: room)
         }
 
         // /apps/<slug>. "directory" is the index page and "installs" is the
@@ -280,6 +290,8 @@ extension LinkRouter {
             app.pushPage(.tag(slug))
         case .app(let slug):
             app.openApp(slug: slug)
+        case .game(let slug, let room):
+            app.openGame(slug: slug, room: room)
         case .groupInbox(let group):
             app.openGroupInbox(group: group)
         case .reviewQueue(let node, let item):

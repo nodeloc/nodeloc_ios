@@ -31,6 +31,11 @@ struct nodelocApp: App {
             // The token may already be in hand from before the sign-in.
             Task { await PushNotificationService.shared.syncRegistration() }
         }
+        GamePrewarmer.shared.start()
+        #if DEBUG
+        // `-NLDebugGame builtin` opens the game container's test game.
+        GameDebugHarness.scheduleAutolaunch()
+        #endif
     }
 
     var body: some Scene {
