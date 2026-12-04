@@ -132,15 +132,20 @@ final class GameSession {
         }
     }
 
-    /// Only `wss://`, plus plain `ws://` to this machine in debug builds
-    /// (a gateway on the Mac the simulator runs on).
+    /// Only `wss://`, plus plain `ws://` in debug builds to this machine (a
+    /// gateway on the Mac the simulator runs on) or to the host of a plain-http
+    /// local backend (a Mac on the LAN, for a debug build on a real phone).
     nonisolated static func acceptableService(_ raw: String?) -> String? {
         guard let raw, let url = URL(string: raw), let host = url.host, !host.isEmpty,
               !raw.contains(where: { $0 == ";" || $0 == "'" || $0 == "," || $0 == "*" || $0.isWhitespace })
         else { return nil }
         if url.scheme == "wss" { return raw }
         #if DEBUG
-        if url.scheme == "ws", ["localhost", "127.0.0.1", "::1"].contains(host) { return raw }
+        if url.scheme == "ws" {
+            if ["localhost", "127.0.0.1", "::1"].contains(host) { return raw }
+            let site = DiscourseConfig.baseURL
+            if site.scheme == "http", site.host == host { return raw }
+        }
         #endif
         return nil
     }
