@@ -37,6 +37,9 @@ protocol GameBackend: AnyObject {
     func wallet() async throws -> GameWallet
     func claimDaily() async throws -> GameDailyGrant
     func deposit(amount: Int) async throws -> GameDeposit
+    func withdraw(amount: Int, key: String) async throws -> GameWithdrawal
+    /// `game` nil lists every game.
+    func history(game: String?, kinds: [String], cursor: String?, limit: Int) async throws -> GameWalletHistory
     func communityBalance() async throws -> Int
     func order(token: String) async throws -> GameOrder
     func confirmOrder(id: String) async throws -> GameOrderConfirmation
@@ -44,9 +47,10 @@ protocol GameBackend: AnyObject {
     func clearData(slug: String) async throws
     /// Debug packages may be unsigned; the live backend never allows that.
     var allowsUnsignedPackages: Bool { get }
-    /// The realtime service (`GET /api/v1/games/config` → `game_service`),
-    /// handed to the game in `system.getInfo` and allowed by the CSP.
-    func gameService() async -> String?
+    /// `GET /api/v1/games/config`: the realtime service (`game_service`),
+    /// handed to the game in `system.getInfo` and allowed by the CSP, and the
+    /// image origins (`image_origins`) the CSP allows for avatars.
+    func gamesConfig() async -> GamesConfig?
 }
 
 @MainActor
@@ -58,9 +62,15 @@ final class LiveGameBackend: GameBackend {
     }
     func token(slug: String, build: Int) async throws -> GameTokenGrant { try await client.gameToken(slug: slug, build: build) }
     func wallet() async throws -> GameWallet { try await client.gameWallet() }
-    func gameService() async -> String? { try? await client.gamesConfig().gameService }
+    func gamesConfig() async -> GamesConfig? { try? await client.gamesConfig() }
     func claimDaily() async throws -> GameDailyGrant { try await client.claimGameDaily() }
     func deposit(amount: Int) async throws -> GameDeposit { try await client.depositGameEnergy(amount: amount) }
+    func withdraw(amount: Int, key: String) async throws -> GameWithdrawal {
+        try await client.withdrawGameEnergy(amount: amount, key: key)
+    }
+    func history(game: String?, kinds: [String], cursor: String?, limit: Int) async throws -> GameWalletHistory {
+        try await client.gameWalletHistory(game: game, kinds: kinds, cursor: cursor, limit: limit)
+    }
     func communityBalance() async throws -> Int { try await client.communityEnergyBalance() }
     func order(token: String) async throws -> GameOrder { try await client.gameOrder(token: token) }
     func confirmOrder(id: String) async throws -> GameOrderConfirmation { try await client.confirmGameOrder(id: id) }

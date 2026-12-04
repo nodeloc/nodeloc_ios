@@ -74,7 +74,10 @@ struct GameContainerView: View {
             GamePaymentSheet(gameName: session.app.name, prompt: prompt) { session.finishPayment($0) }
         }
         .sheet(item: $session.depositPrompt, onDismiss: { session.finishDeposit(nil) }) { prompt in
-            GameDepositSheet(prompt: prompt) { session.finishDeposit($0) }
+            GameDepositSheet(prompt: prompt, slug: session.slug) { session.finishDeposit($0) }
+        }
+        .sheet(item: $session.withdrawPrompt, onDismiss: { session.finishWithdraw(nil) }) { prompt in
+            GameWithdrawSheet(prompt: prompt) { session.finishWithdraw($0) }
         }
         .sheet(item: $session.stakePrompt, onDismiss: { session.finishStake(nil) }) { prompt in
             GameStakeSheet(gameName: session.app.name, prompt: prompt) { session.finishStake($0) }
@@ -397,15 +400,18 @@ struct GameStakeSheet: View {
     }
 }
 
-/// §9.4: community energy into the game wallet, one way. The amount is picked
-/// here; the game can only open the sheet.
+/// §9.4: community energy into the game wallet. The amount is picked here;
+/// the game can only open the sheet.
 struct GameDepositSheet: View {
     let prompt: GameDepositPrompt
+    /// The game, for the history link.
+    var slug: String?
     let onFinish: (Int?) -> Void
     @State private var amount: Int
 
-    init(prompt: GameDepositPrompt, onFinish: @escaping (Int?) -> Void) {
+    init(prompt: GameDepositPrompt, slug: String? = nil, onFinish: @escaping (Int?) -> Void) {
         self.prompt = prompt
+        self.slug = slug
         self.onFinish = onFinish
         _amount = State(initialValue: min(100, prompt.maximum))
     }
@@ -424,7 +430,7 @@ struct GameDepositSheet: View {
                             Text(AppString("兑入 \(amount)")).monospacedDigit()
                         }
                     } footer: {
-                        Text(AppString("社区能量按 1:1 兑入游戏能量。游戏能量只能在游戏中使用，不能兑回社区能量，也不能转给他人。"))
+                        Text(AppString("社区能量按 1:1 兑入游戏能量。游戏能量不能转给他人；兑入的和与真人对局赢的可以兑回社区能量。"))
                     }
                 } else {
                     Section {
@@ -433,6 +439,9 @@ struct GameDepositSheet: View {
                              : AppString("社区能量不足。"))
                             .foregroundStyle(Theme.textMuted)
                     }
+                }
+                Section {
+                    NavigationLink(AppString("游戏能量明细")) { GameEnergyHistoryView(game: slug) }
                 }
             }
             .navigationTitle(AppString("兑入游戏能量"))
@@ -448,6 +457,81 @@ struct GameDepositSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private var stepSize: Int { prompt.maximum >= 100 ? 10 : 1 }
+}
+
+/// 兑回: withdrawable game energy back to community energy, 1:1. The amount is
+/// picked here; the game can only open the sheet.
+struct GameWithdrawSheet: View {
+    let prompt: GameWithdrawPrompt
+    let onFinish: (Int?) -> Void
+    @State private var amount: Int
+
+    init(prompt: GameWithdrawPrompt, onFinish: @escaping (Int?) -> Void) {
+        self.prompt = prompt
+        self.onFinish = onFinish
+        _amount = State(initialValue: min(max(prompt.minimum, min(100, prompt.maximum)), prompt.maximum))
+    }
+
+    private var canWithdraw: Bool { prompt.maximum >= prompt.minimum }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent(AppString("游戏能量"), value: String(prompt.walletBalance))
+                    LabeledContent(AppString("可兑回"), value: String(prompt.withdrawable))
+                    LabeledContent(AppString("今日还可兑回"), value: String(max(0, prompt.remainingToday)))
+                }
+                if canWithdraw {
+                    Section {
+                        Stepper(value: $amount, in: prompt.minimum...prompt.maximum, step: stepSize) {
+                            Text(AppString("兑回 \(amount)")).monospacedDigit()
+                        }
+                    } footer: {
+                        Text(footer)
+                    }
+                } else {
+                    Section {
+                        Text(reason)
+                            .foregroundStyle(Theme.textMuted)
+                    } footer: {
+                        Text(AppString("兑入的和与真人对局赢的游戏能量可以兑回；每日免费领取的和从机器人那里赢的只能在游戏里用。"))
+                    }
+                }
+                Section {
+                    NavigationLink(AppString("游戏能量明细")) { GameEnergyHistoryView(game: prompt.slug) }
+                }
+            }
+            .navigationTitle(AppString("兑回社区能量"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppString("取消")) { onFinish(nil) }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppString("确认兑回")) { onFinish(amount) }
+                        .disabled(!canWithdraw || amount < prompt.minimum)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var footer: String {
+        var text = AppString("游戏能量按 1:1 兑回社区能量。")
+        if prompt.lockDays > 0 {
+            text += AppString("兑回的社区能量 \(prompt.lockDays) 天内不能转给他人（转账、打赏、红包）。")
+        }
+        return text
+    }
+
+    private var reason: String {
+        if prompt.remainingToday <= 0 { return AppString("今天的兑回额度已用完。") }
+        if prompt.withdrawable < prompt.minimum { return AppString("可兑回的游戏能量不足 \(prompt.minimum)。") }
+        return AppString("今天还能兑回的不足 \(prompt.minimum)。")
     }
 
     private var stepSize: Int { prompt.maximum >= 100 ? 10 : 1 }

@@ -58,6 +58,7 @@ enum NodelocReports {
         case "featured_reward": return AppString("精华奖励")
         case "app_spend", "pay": return AppString("应用消费")
         case "game_deposit": return AppString("兑入游戏能量")
+        case "game_withdraw": return AppString("游戏能量兑回")
         default:
             if kind.hasPrefix("red_envelope") { return AppString("红包") }
             if kind.hasPrefix("lottery") { return AppString("抽奖") }

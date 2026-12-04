@@ -957,19 +957,19 @@ struct EnergyTabHeader: View {
     }
 }
 
-/// §9.2 展示: the one-way game wallet under the community balance — its own
-/// line, never added to it, and not on any 财富榜. Opens 设置 › 小游戏. Shown
+/// §9.2 展示: the game wallet under the community balance — its own line,
+/// never added to it, and not on any 财富榜. Opens 游戏能量明细. Shown
 /// only when games are on and the reader has a wallet worth showing.
 struct GameEnergyLine: View {
-    @Environment(AppState.self) private var app
     let onDark: Bool
     @State private var balance: Int?
+    @State private var showsHistory = false
 
     var body: some View {
         Group {
             if let balance {
                 Button {
-                    app.pushPage(.settingsAccount(.games))
+                    showsHistory = true
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "gamecontroller.fill")
@@ -988,8 +988,10 @@ struct GameEnergyLine: View {
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel(AppString("游戏能量 \(balance)"))
+                .accessibilityHint(AppString("查看游戏能量明细"))
             }
         }
+        .sheet(isPresented: $showsHistory) { GameEnergyHistorySheet() }
         .task {
             guard FeatureFlags.shared.miniGamesEnabled, DiscourseAuth.shared.isAuthenticated else { return }
             balance = try? await DiscourseClient().gameWallet().balance

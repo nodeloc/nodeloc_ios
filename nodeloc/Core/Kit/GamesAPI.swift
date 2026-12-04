@@ -55,6 +55,9 @@ nonisolated struct GamesConfig: Codable, Sendable {
     let prewarm: [String]?
     let keyVersion: Int?
     let gameService: String?
+    /// Where avatars live when storage is on another host; the game CSP's
+    /// `img-src` allows them next to the site itself.
+    var imageOrigins: [String]? = nil
 }
 
 /// `POST /api/v1/games/{slug}/token` — the short-lived, game-scoped token
@@ -83,6 +86,21 @@ nonisolated struct GameWallet: Codable, Sendable {
         let netLossCap: Int
         let depositToday: Int
         let depositCap: Int
+        /// 兑回 (§9.2): today's total, the platform's daily cap and smallest
+        /// amount, whether the platform has it on, and how many days withdrawn
+        /// energy stays locked from transfers. Absent on older servers.
+        var withdrawToday: Int? = nil
+        var withdrawCap: Int? = nil
+        var withdrawMin: Int? = nil
+        var withdrawEnabled: Bool? = nil
+        var withdrawLockDays: Int? = nil
+    }
+    /// What today's limits still allow.
+    nonisolated struct Remaining: Codable, Sendable {
+        var stake: Int? = nil
+        var netLoss: Int? = nil
+        var deposit: Int? = nil
+        var withdraw: Int? = nil
     }
     /// The reader's own limits (§9.3 自我限制): lower ones apply at once,
     /// higher ones after 24 hours (`pendingRaiseAt`).
@@ -102,8 +120,12 @@ nonisolated struct GameWallet: Codable, Sendable {
         let depositCap: Int?
     }
     let balance: Int
+    /// The part of the balance that can go back to community energy:
+    /// deposits and wins against people, not free grants or bot wins.
+    var withdrawable: Int? = nil
     let dailyFreeClaimable: Bool
     let limits: Limits
+    var remaining: Remaining? = nil
     /// Set while the reader has paused staked tables.
     var pausedUntil: String? = nil
     var selfLimits: SelfLimits? = nil
@@ -136,6 +158,41 @@ nonisolated struct GameDailyGrant: Codable, Sendable {
 nonisolated struct GameDeposit: Codable, Sendable {
     let deposited: Int
     let balance: Int
+}
+
+/// `POST /api/v1/games/wallet/withdraw`.
+nonisolated struct GameWithdrawal: Codable, Sendable {
+    let withdrawn: Int
+    let balance: Int
+    let withdrawable: Int
+}
+
+/// `GET /api/v1/games/wallet/history` — one page of the game wallet's
+/// ledger, newest first.
+nonisolated struct GameWalletHistory: Codable, Sendable {
+    nonisolated struct Entry: Codable, Sendable, Identifiable {
+        nonisolated struct Game: Codable, Sendable {
+            let slug: String
+            let name: String
+        }
+        let id: Int
+        let createdAt: String
+        /// `deposit`, `withdraw`, `daily_grant`, `win`, `loss`, `stake_hold`…
+        let kind: String
+        /// The kind in the reader's language, from the server.
+        let label: String
+        let amount: Int
+        let balanceAfter: Int
+        var withdrawableDelta: Int? = nil
+        var withdrawableAfter: Int? = nil
+        var game: Game? = nil
+        var roomId: String? = nil
+        var orderId: String? = nil
+
+        var date: Date? { GameWallet.date(createdAt) }
+    }
+    let entries: [Entry]
+    let nextCursor: String?
 }
 
 /// An order the Game Service created and handed to the game as an opaque
@@ -235,6 +292,24 @@ extension DiscourseClient {
     func depositGameEnergy(amount: Int) async throws -> GameDeposit {
         let data = try await send("POST", "api/v1/games/wallet/deposit", json: ["amount": amount])
         return try NodelocJSON.decode(GameDeposit.self, from: data)
+    }
+
+    /// Moves `amount` withdrawable game energy back to community energy.
+    /// Only ever called after the reader confirmed the amount on a native
+    /// sheet; `key` makes a retry of the same confirmation count once.
+    func withdrawGameEnergy(amount: Int, key: String) async throws -> GameWithdrawal {
+        let data = try await send("POST", "api/v1/games/wallet/withdraw", json: ["amount": amount, "idempotency_key": key])
+        return try NodelocJSON.decode(GameWithdrawal.self, from: data)
+    }
+
+    /// The game wallet's ledger. `game` is a slug (that game's entries plus
+    /// the wallet-wide ones: deposits, withdrawals, free grants), or nil for
+    /// every game.
+    func gameWalletHistory(game: String?, kinds: [String] = [], cursor: String?, limit: Int = 20) async throws -> GameWalletHistory {
+        var query = [URLQueryItem(name: "game", value: game ?? "all"), URLQueryItem(name: "limit", value: String(limit))]
+        if let cursor, !cursor.isEmpty { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+        if !kinds.isEmpty { query.append(URLQueryItem(name: "kinds", value: kinds.joined(separator: ","))) }
+        return try await get("api/v1/games/wallet/history", query: query)
     }
 
     /// Looks up an order by the token the game passed in, so the sheet can show

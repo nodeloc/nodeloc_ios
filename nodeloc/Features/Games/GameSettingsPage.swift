@@ -71,6 +71,7 @@ struct GameSettingsPage: View {
     @State private var store = GameSettingsStore()
     @State private var pauseDays: Int?
     @State private var confirmClearAll = false
+    @State private var showsHistory = false
 
     private var signedIn: Bool { DiscourseAuth.shared.isAuthenticated && FeatureFlags.shared.miniGamesEnabled }
 
@@ -90,6 +91,7 @@ struct GameSettingsPage: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .task { await store.load() }
+        .sheet(isPresented: $showsHistory) { GameEnergyHistorySheet() }
         .alert(
             AppString("暂停下注场 \(pauseDays ?? 0) 天？"),
             isPresented: Binding(get: { pauseDays != nil }, set: { if !$0 { pauseDays = nil } })
@@ -125,13 +127,20 @@ struct GameSettingsPage: View {
     private var walletSection: some View {
         SettingsSection(
             title: AppString("游戏能量"),
-            footer: AppString("游戏能量只能在游戏中使用，不能兑回社区能量，也不能转给他人。每日额度按北京时间 0 点重置。")
+            footer: AppString("游戏能量不能转给他人；兑入的和与真人对局赢的可以在游戏里兑回社区能量。每日额度按北京时间 0 点重置。")
         ) {
             if let wallet = store.wallet {
                 LabeledContent(AppString("余额"), value: String(wallet.balance))
+                if let withdrawable = wallet.withdrawable {
+                    LabeledContent(AppString("可兑回"), value: String(withdrawable))
+                }
                 LabeledContent(AppString("今日下注"), value: "\(wallet.limits.stakeToday) / \(wallet.limits.stakeCap)")
                 LabeledContent(AppString("今日净输"), value: "\(wallet.limits.netLossToday) / \(wallet.limits.netLossCap)")
                 LabeledContent(AppString("今日兑入"), value: "\(wallet.limits.depositToday) / \(wallet.limits.depositCap)")
+                if wallet.limits.withdrawEnabled == true, let cap = wallet.limits.withdrawCap {
+                    LabeledContent(AppString("今日兑回"), value: "\(wallet.limits.withdrawToday ?? 0) / \(cap)")
+                }
+                Button(AppString("游戏能量明细")) { showsHistory = true }
             } else {
                 Text(store.isLoading ? AppString("正在加载…") : store.loadFailed ? AppString("暂时读不到游戏能量") : AppString("暂无数据"))
                     .foregroundStyle(Theme.textMuted)

@@ -35,6 +35,8 @@ final class GameSession {
     let launchRoom: String?
     /// Where the realtime service is (§8.4); nil leaves the game its default.
     private(set) var gameService: String?
+    /// Extra `img-src` origins for avatars (`/games/config` → `image_origins`).
+    private var imageOrigins: [String] = []
 
     /// The game on screen. There is only ever one.
     private(set) static weak var current: GameSession?
@@ -67,6 +69,7 @@ final class GameSession {
     var externalLink: URL?
     var paymentPrompt: GamePaymentPrompt?
     var depositPrompt: GameDepositPrompt?
+    var withdrawPrompt: GameWithdrawPrompt?
     var stakePrompt: GameStakePrompt?
     /// Base stakes the reader said not to confirm again this run.
     var rememberedStakes: Set<Int> = []
@@ -104,6 +107,7 @@ final class GameSession {
     private var observers: [NSObjectProtocol] = []
     private var paymentContinuation: CheckedContinuation<Bool, Never>?
     private var depositContinuation: CheckedContinuation<Int?, Never>?
+    private var withdrawContinuation: CheckedContinuation<Int?, Never>?
     private var stakeContinuation: CheckedContinuation<Bool?, Never>?
     private var playClock: Task<Void, Never>?
     private var isClosed = false
@@ -161,11 +165,13 @@ final class GameSession {
     private func prepare() async {
         phase = .preparing(.checking)
         do {
-            async let service = backend.gameService()
+            async let config = backend.gamesConfig()
             let prepared = try await GamePackageManager.shared.prepare(slug: slug, backend: backend) { [weak self] step in
                 self?.phase = .preparing(step)
             }
-            gameService = Self.acceptableService(await service)
+            let fetched = await config
+            gameService = Self.acceptableService(fetched?.gameService)
+            imageOrigins = fetched?.imageOrigins ?? []
             guard !isClosed else { return }
             install(prepared)
         } catch let error as GamePackageError {
@@ -198,7 +204,7 @@ final class GameSession {
         isMuted = audio.isMuted
         if bridge.isAllowed("audio.play") { audio.activate() }
 
-        let handler = GameSchemeHandler(package: package, gameService: gameService)
+        let handler = GameSchemeHandler(package: package, gameService: gameService, imageOrigins: imageOrigins)
         handler.onTamper = { [weak self] path in
             #if DEBUG
             print("[Game] \(path) does not match its signed hash")
@@ -271,7 +277,7 @@ final class GameSession {
     }
 
     func askPayment(_ prompt: GamePaymentPrompt) async throws -> Bool {
-        guard paymentContinuation == nil, depositContinuation == nil, stakeContinuation == nil else {
+        guard paymentContinuation == nil, depositContinuation == nil, withdrawContinuation == nil, stakeContinuation == nil else {
             throw GameBridgeError(.rateLimited, "another confirmation is open")
         }
         return await withCheckedContinuation { continuation in
@@ -283,7 +289,7 @@ final class GameSession {
     /// Nil when declined; otherwise whether to skip asking again for this
     /// base stake.
     func askStake(_ prompt: GameStakePrompt) async throws -> Bool? {
-        guard paymentContinuation == nil, depositContinuation == nil, stakeContinuation == nil else {
+        guard paymentContinuation == nil, depositContinuation == nil, withdrawContinuation == nil, stakeContinuation == nil else {
             throw GameBridgeError(.rateLimited, "another confirmation is open")
         }
         return await withCheckedContinuation { continuation in
@@ -293,12 +299,22 @@ final class GameSession {
     }
 
     func askDeposit(_ prompt: GameDepositPrompt) async throws -> Int? {
-        guard paymentContinuation == nil, depositContinuation == nil, stakeContinuation == nil else {
+        guard paymentContinuation == nil, depositContinuation == nil, withdrawContinuation == nil, stakeContinuation == nil else {
             throw GameBridgeError(.rateLimited, "another confirmation is open")
         }
         return await withCheckedContinuation { continuation in
             depositContinuation = continuation
             depositPrompt = prompt
+        }
+    }
+
+    func askWithdraw(_ prompt: GameWithdrawPrompt) async throws -> Int? {
+        guard paymentContinuation == nil, depositContinuation == nil, withdrawContinuation == nil, stakeContinuation == nil else {
+            throw GameBridgeError(.rateLimited, "another confirmation is open")
+        }
+        return await withCheckedContinuation { continuation in
+            withdrawContinuation = continuation
+            withdrawPrompt = prompt
         }
     }
 
@@ -313,6 +329,12 @@ final class GameSession {
         depositPrompt = nil
         depositContinuation?.resume(returning: amount)
         depositContinuation = nil
+    }
+
+    func finishWithdraw(_ amount: Int?) {
+        withdrawPrompt = nil
+        withdrawContinuation?.resume(returning: amount)
+        withdrawContinuation = nil
     }
 
     func finishStake(_ result: Bool?) {
@@ -447,7 +469,7 @@ final class GameSession {
         Self.playedSeconds += seconds
         Self.lastPlayed = .now
         if Self.playedSeconds >= Self.reminderInterval, !showsPlayReminder,
-           paymentPrompt == nil, depositPrompt == nil, stakePrompt == nil {
+           paymentPrompt == nil, depositPrompt == nil, withdrawPrompt == nil, stakePrompt == nil {
             Self.playedSeconds = 0
             showsPlayReminder = true
         }
@@ -517,6 +539,7 @@ final class GameSession {
         toastTask?.cancel()
         finishPayment(false)
         finishDeposit(nil)
+        finishWithdraw(nil)
         finishStake(nil)
         finishShareChoice(nil)
         finishChatShare()

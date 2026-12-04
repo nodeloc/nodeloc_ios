@@ -159,8 +159,8 @@ final class StubGameBackend: GameBackend {
 
     /// `NODELOC_GAME_SERVICE` in the scheme's environment points the test
     /// game at a local gateway (`ws://127.0.0.1:8090/v1/ws`).
-    func gameService() async -> String? {
-        ProcessInfo.processInfo.environment["NODELOC_GAME_SERVICE"]
+    func gamesConfig() async -> GamesConfig? {
+        GamesConfig(enabled: true, prewarm: nil, keyVersion: nil, gameService: ProcessInfo.processInfo.environment["NODELOC_GAME_SERVICE"])
     }
 
     func manifest(slug: String, etag: String?) async throws -> GameManifestFetch {
@@ -206,6 +206,23 @@ final class StubGameBackend: GameBackend {
     }
 
     func communityBalance() async throws -> Int { community }
+
+    func withdraw(amount: Int, key: String) async throws -> GameWithdrawal {
+        await latency()
+        guard amount > 0, amount <= balance else { throw GameBridgeError(.rateLimited, "not withdrawable") }
+        balance -= amount
+        community += amount
+        return GameWithdrawal(withdrawn: amount, balance: balance, withdrawable: max(0, depositedToday - amount))
+    }
+
+    func history(game: String?, kinds: [String], cursor: String?, limit: Int) async throws -> GameWalletHistory {
+        await latency()
+        let entry = GameWalletHistory.Entry(
+            id: 1, createdAt: ISO8601DateFormatter().string(from: .now), kind: "daily_grant", label: "每日免费领取",
+            amount: 200, balanceAfter: 200
+        )
+        return GameWalletHistory(entries: claimed ? [entry] : [], nextCursor: nil)
+    }
 
     /// `ticket:50` → a 50-energy ticket.
     func order(token: String) async throws -> GameOrder {

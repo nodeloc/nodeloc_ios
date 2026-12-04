@@ -3,11 +3,12 @@
 //  nodeloc
 //
 //  `game.energy.*` (docs/game-container-design.md §6.4, §9.4). The game can
-//  read the one-way game wallet and claim the daily free grant; anything that
-//  spends — moving community energy in, paying an order the game service
-//  created — opens a sheet the app draws above the web view, which the game
-//  can neither fake nor cover, and the server call is made with the forum
-//  credential from native code after the reader confirms.
+//  read the game wallet and its history and claim the daily free grant;
+//  anything that moves energy — community energy in, withdrawable game energy
+//  back out, paying an order the game service created — opens a sheet the app
+//  draws above the web view, which the game can neither fake nor cover, and
+//  the server call is made with the forum credential from native code after
+//  the reader confirms. The amount is always picked on the sheet.
 //
 
 import Foundation
@@ -29,6 +30,23 @@ struct GameDepositPrompt: Identifiable {
     let remainingToday: Int
 
     var maximum: Int { max(0, min(communityBalance, remainingToday)) }
+}
+
+/// 兑回: withdrawable game energy back to community energy. The amount is
+/// picked on the sheet, never by the game.
+struct GameWithdrawPrompt: Identifiable {
+    let id = UUID()
+    let walletBalance: Int
+    let withdrawable: Int
+    /// What today's cap still allows.
+    let remainingToday: Int
+    let minimum: Int
+    /// Days withdrawn energy can't be sent to anyone else.
+    let lockDays: Int
+    /// The game, for the history link.
+    let slug: String
+
+    var maximum: Int { max(0, min(withdrawable, remainingToday)) }
 }
 
 /// §9.4: before sitting at a staked table — the base stake, the most one hand
@@ -61,7 +79,8 @@ final class GameEnergyModule: GameBridgeModule {
     }
 
     let methods: Set<String> = [
-        "energy.getWallet", "energy.claimDaily", "energy.deposit", "energy.requestPayment", "energy.confirmStake",
+        "energy.getWallet", "energy.getHistory", "energy.claimDaily", "energy.deposit", "energy.withdraw",
+        "energy.requestPayment", "energy.confirmStake",
     ]
 
     func handle(_ method: String, params: GameBridgeParams) async throws -> Any? {
@@ -71,6 +90,36 @@ final class GameEnergyModule: GameBridgeModule {
             switch method {
             case "energy.getWallet":
                 return Self.json(try await backend.wallet())
+            case "energy.getHistory":
+                // This game's entries and the wallet's own unless the game asks for all of them.
+                let all = params.bool("allGames") ?? false
+                let limit = min(max(params.int("limit") ?? 20, 1), 50)
+                let kinds = (params.raw["kinds"] as? [Any])?.compactMap { $0 as? String } ?? []
+                let page = try await backend.history(
+                    game: all ? nil : session.slug, kinds: kinds, cursor: params.optionalString("cursor"), limit: limit
+                )
+                return Self.json(page)
+            case "energy.withdraw":
+                let current = try await backend.wallet()
+                guard current.limits.withdrawEnabled == true else {
+                    throw GameBridgeError(.notSupported, "withdraw is off")
+                }
+                let remaining = current.remaining?.withdraw
+                    ?? max(0, (current.limits.withdrawCap ?? 0) - (current.limits.withdrawToday ?? 0))
+                let prompt = GameWithdrawPrompt(
+                    walletBalance: current.balance,
+                    withdrawable: current.withdrawable ?? 0,
+                    remainingToday: remaining,
+                    minimum: max(current.limits.withdrawMin ?? 1, 1),
+                    lockDays: current.limits.withdrawLockDays ?? 0,
+                    slug: session.slug
+                )
+                guard let amount = try await session.askWithdraw(prompt), amount > 0 else {
+                    throw GameBridgeError(.userCancelled)
+                }
+                let result = try await backend.withdraw(amount: amount, key: UUID().uuidString)
+                session.showToast(AppString("已兑回 \(result.withdrawn) 社区能量"))
+                return ["withdrawn": result.withdrawn, "balance": result.balance, "withdrawable": result.withdrawable]
             case "energy.claimDaily":
                 let grant = try await backend.claimDaily()
                 return ["granted": grant.granted, "balance": grant.balance]
@@ -124,21 +173,53 @@ final class GameEnergyModule: GameBridgeModule {
     }
 
     static func json(_ wallet: GameWallet) -> [String: Any] {
+        var limits: [String: Any] = [
+            "stakeToday": wallet.limits.stakeToday,
+            "stakeCap": wallet.limits.stakeCap,
+            "netLossToday": wallet.limits.netLossToday,
+            "netLossCap": wallet.limits.netLossCap,
+            "depositToday": wallet.limits.depositToday,
+            "depositCap": wallet.limits.depositCap,
+        ]
+        limits.merge(compact([
+            "withdrawToday": wallet.limits.withdrawToday,
+            "withdrawCap": wallet.limits.withdrawCap,
+            "withdrawMin": wallet.limits.withdrawMin,
+            "withdrawLockDays": wallet.limits.withdrawLockDays,
+        ])) { $1 }
+        if let enabled = wallet.limits.withdrawEnabled { limits["withdrawEnabled"] = enabled }
         var json: [String: Any] = [
             "balance": wallet.balance,
             "dailyFreeClaimable": wallet.dailyFreeClaimable,
-            "limits": [
-                "stakeToday": wallet.limits.stakeToday,
-                "stakeCap": wallet.limits.stakeCap,
-                "netLossToday": wallet.limits.netLossToday,
-                "netLossCap": wallet.limits.netLossCap,
-                "depositToday": wallet.limits.depositToday,
-                "depositCap": wallet.limits.depositCap,
-            ],
+            "limits": limits,
         ]
+        if let withdrawable = wallet.withdrawable { json["withdrawable"] = withdrawable }
+        if let r = wallet.remaining {
+            json["remaining"] = compact(["stake": r.stake, "netLoss": r.netLoss, "deposit": r.deposit, "withdraw": r.withdraw])
+        }
         if let paused = wallet.pausedUntilDate, paused > .now {
             json["pausedUntil"] = paused.timeIntervalSince1970 * 1000
         }
         return json
+    }
+
+    static func json(_ page: GameWalletHistory) -> [String: Any] {
+        let entries: [[String: Any]] = page.entries.map { e in
+            var row: [String: Any] = [
+                "id": e.id, "createdAt": e.createdAt, "kind": e.kind, "label": e.label,
+                "amount": e.amount, "balanceAfter": e.balanceAfter,
+                "withdrawableDelta": e.withdrawableDelta ?? 0,
+                "withdrawableAfter": e.withdrawableAfter.map { $0 as Any } ?? NSNull(),
+                "game": e.game.map { ["slug": $0.slug, "name": $0.name] as Any } ?? NSNull(),
+            ]
+            if let room = e.roomId { row["roomId"] = room }
+            if let order = e.orderId { row["orderId"] = order }
+            return row
+        }
+        return ["entries": entries, "nextCursor": page.nextCursor.map { $0 as Any } ?? NSNull()]
+    }
+
+    private static func compact(_ values: [String: Int?]) -> [String: Any] {
+        values.compactMapValues { $0 }
     }
 }
