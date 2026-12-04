@@ -110,7 +110,15 @@ nonisolated enum GameSignature {
     ]
 
     static var platformPublicKeys: [Curve25519.Signing.PublicKey] {
-        platformKeys.compactMap { Data(base64Encoded: $0) }
+        var keys = platformKeys
+        #if DEBUG
+        // A local backend signs with its own throwaway key: put its public
+        // half (base64) in the scheme's environment. Debug builds only.
+        if let local = ProcessInfo.processInfo.environment["NODELOC_GAMES_PACKAGE_PUBLIC_KEY"], !local.isEmpty {
+            keys.append(local)
+        }
+        #endif
+        return keys.compactMap { Data(base64Encoded: $0) }
             .compactMap { try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }
     }
 
