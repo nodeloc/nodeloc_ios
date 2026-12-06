@@ -244,8 +244,8 @@ final class EnergyStore {
         defer { isCheckingIn = false }
         do {
             let response = try await client.checkIn()
-            if response.success == true, let points = response.points {
-                ToastCenter.shared.show(AppString("签到成功，获得 \(points) 能量"))
+            if let success = response.successMessage {
+                ToastCenter.shared.show(success)
             } else if let message = response.message, !message.isEmpty {
                 ToastCenter.shared.show(message)
             }

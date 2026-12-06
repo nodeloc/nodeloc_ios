@@ -23040,6 +23040,16 @@
         }
       }
     },
+    "签到成功，获得 %lld 能量（含 App 加成 %lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked in — %1$lld energy earned, %2$lld of it the app bonus"
+          }
+        }
+      }
+    },
     "签到领 %lld 能量" : {
       "localizations" : {
         "en" : {

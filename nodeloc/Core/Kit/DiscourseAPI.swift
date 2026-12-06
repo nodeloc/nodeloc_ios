@@ -1919,10 +1919,20 @@ struct DiscourseClient {
 
     // MARK: Points
 
+    /// Supplies the device proof for a check-in and hears the server's verdict
+    /// on it. Set at launch by `AppAttestation`, which lives outside the Kit:
+    /// DeviceCheck is not Foundation, and the Kit also builds on Linux.
+    static var checkinAttestation: CheckinAttestation?
+
     func checkIn() async throws -> CheckinResponse {
         do {
-            let result: NLCheckinResult = try await sendDecoding("POST", "api/v1/checkin")
-            return try Self.shaped(["success": true, "points": result.points, "user_date": DiscourseShape.value(result.day)])
+            let proof = await Self.checkinAttestation?.checkinProof(client: self)
+            let result: NLCheckinResult = try await sendDecoding("POST", "api/v1/checkin", json: proof.map { ["attestation": $0] })
+            Self.checkinAttestation?.checkinVerdict(result.attestation?.status, client: self)
+            return try Self.shaped([
+                "success": true, "points": result.points, "app_bonus": DiscourseShape.value(result.appBonus),
+                "user_date": DiscourseShape.value(result.day),
+            ])
         } catch let error as DiscourseError where error.statusCode == 409 || error.statusCode == 403 {
             return try Self.shaped(["success": false, "message": error.errorDescription ?? ""])
         }
@@ -2816,4 +2826,14 @@ extension DiscourseClient {
         let data = try await send("POST", "api/v1/posts/\(id)/translation", json: ["locale": locale])
         return try NodelocJSON.decode(NLPostTranslation.self, from: data)
     }
+}
+
+/// The device proof behind the app check-in bonus, without the Kit knowing
+/// how it is made (see `DiscourseClient.checkinAttestation`).
+protocol CheckinAttestation: AnyObject {
+    /// `{"key_id","challenge","assertion"}`, or nil to check in without one.
+    /// Never throws: a missing proof costs the bonus, never the check-in.
+    func checkinProof(client: DiscourseClient) async -> [String: String]?
+    /// The server's `attestation.status`; `key_unknown` drops the local key.
+    func checkinVerdict(_ status: String?, client: DiscourseClient)
 }

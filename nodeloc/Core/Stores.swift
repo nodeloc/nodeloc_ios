@@ -5746,11 +5746,7 @@ final class ProfileStore {
             if response.success == true {
                 hasCheckedInToday = true
                 Self.rememberCheckIn(username: username, day: response.userDate)
-                if let points = response.points {
-                    ToastCenter.shared.show(AppString("签到成功，获得 \(points) 能量"))
-                } else {
-                    ToastCenter.shared.show(AppString("签到成功"))
-                }
+                ToastCenter.shared.show(response.successMessage ?? AppString("签到成功"))
                 // The award lands on the points balance.
                 if let total = try? await client.pointsTotal(username: username).totalScores {
                     pointsTotal = total

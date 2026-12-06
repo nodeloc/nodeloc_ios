@@ -1309,9 +1309,20 @@ struct SearchPost: Decodable, Identifiable {
 struct CheckinResponse: Decodable {
     let success: Bool?
     let points: Int?
+    /// The part of `points` that the attested app check-in earned.
+    let appBonus: Int?
     /// The server's idea of today, in the user's timezone.
     let userDate: String?
     let message: String?
+
+    /// The toast for a claimed day; it names the app bonus only when one was granted.
+    var successMessage: String? {
+        guard success == true, let points else { return nil }
+        if let appBonus, appBonus > 0 {
+            return AppString("签到成功，获得 \(points) 能量（含 App 加成 \(appBonus)）")
+        }
+        return AppString("签到成功，获得 \(points) 能量")
+    }
 }
 
 /// `/u/{username}/upgrade-progress.json` — discourse-upgrade-process.

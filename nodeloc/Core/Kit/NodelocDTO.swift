@@ -1653,9 +1653,18 @@ nonisolated struct NLCheckinState: Codable, Sendable {
 }
 
 nonisolated struct NLCheckinResult: Codable, Sendable {
+    /// Everything awarded, the app bonus included.
     let points: Int
     let balance: Int?
     let day: String?
+    /// The part of `points` that the attested app check-in earned.
+    let appBonus: Int?
+    /// How the server judged the device proof; absent when none was sent.
+    let attestation: Verdict?
+
+    nonisolated struct Verdict: Codable, Sendable {
+        let status: String?
+    }
 }
 
 nonisolated struct NLPointsBalance: Codable, Sendable {
