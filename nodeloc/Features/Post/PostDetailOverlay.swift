@@ -2068,14 +2068,22 @@ struct PostDetailOverlay: View {
                     topic.pluginErrorText = nil
                     return .failure(LotteryBuyError(message: message))
                 },
-                onJoinNode: topic.topicCategoryID == nil ? nil : {
-                    if await topic.joinLotteryNode() {
-                        ToastCenter.shared.show(AppString("已加入节点，可以买票了"))
-                    }
-                }
+                onJoinNode: lotteryJoinNodeAction
             )
         } else {
             replyComposer(for: post, expandsOnAppear: lotteryReplyMode || replyTarget != nil)
+        }
+    }
+
+    /// 加入本节点 from the lottery's buy bar; only a topic in a node has one.
+    /// Spelled out with its type: Swift 6.3 (Xcode 26) cannot infer an async
+    /// closure on one side of `? nil :` inside the bar's call.
+    private var lotteryJoinNodeAction: (() async -> Void)? {
+        guard topic.topicCategoryID != nil else { return nil }
+        return {
+            if await topic.joinLotteryNode() {
+                ToastCenter.shared.show(AppString("已加入节点，可以买票了"))
+            }
         }
     }
 
