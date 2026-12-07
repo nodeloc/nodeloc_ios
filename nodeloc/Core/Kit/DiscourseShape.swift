@@ -311,6 +311,14 @@ enum DiscourseShape {
                 "icon": value(flair.icon),
             ] as Object
         }
+        if let via = post.postedVia, !via.deviceModel.isEmpty {
+            object["posted_via"] = [
+                "platform": via.platform,
+                "device_model": via.deviceModel,
+                "os_version": via.osVersion,
+                "app_version": value(via.appVersion),
+            ] as Object
+        }
         if nested {
             object["direct_reply_count"] = post.replies ?? post.replyCount ?? 0
             object["total_descendant_count"] = post.replies ?? post.replyCount ?? 0

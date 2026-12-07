@@ -1284,6 +1284,7 @@ struct DiscourseClient {
         if !tags.isEmpty { body["tags"] = tags }
         // A draft continued from 草稿箱: the server deletes it once posted.
         if let draftKey { body["draft_key"] = draftKey }
+        if let device = await Self.postDeviceAttestation?.clientDevice(raw: raw, client: self) { body["client_device"] = device }
         let created: NLCreatedTopic = try await sendDecoding("POST", "api/v1/topics", json: body)
         return try Self.shaped(["id": DiscourseShape.value(created.post?.id), "topic_id": created.topic.id, "post_number": 1, "held": created.held ?? false])
     }
@@ -1291,6 +1292,7 @@ struct DiscourseClient {
     func reply(topicID: Int, raw: String, replyToPostNumber: Int? = nil) async throws -> CreatePostResponse {
         var body: [String: Any] = ["raw": raw]
         if let replyToPostNumber, replyToPostNumber > 1 { body["reply_to_post_number"] = replyToPostNumber }
+        if let device = await Self.postDeviceAttestation?.clientDevice(raw: raw, client: self) { body["client_device"] = device }
         let created: NLCreatedReply = try await sendDecoding("POST", "api/v1/topics/\(topicID)/posts", json: body)
         return try Self.shaped(["id": created.post.id, "topic_id": topicID, "post_number": created.post.postNumber, "held": created.held ?? false])
     }
@@ -1923,6 +1925,10 @@ struct DiscourseClient {
     /// on it. Set at launch by `AppAttestation`, which lives outside the Kit:
     /// DeviceCheck is not Foundation, and the Kit also builds on Linux.
     static var checkinAttestation: CheckinAttestation?
+
+    /// Signs the device a post is sent from (发帖设备, `PostDevice.swift`).
+    /// Set at launch by `AppAttestation`; nil posts go out without one.
+    static var postDeviceAttestation: PostDeviceAttestation?
 
     func checkIn() async throws -> CheckinResponse {
         do {

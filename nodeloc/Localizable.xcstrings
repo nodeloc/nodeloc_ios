@@ -141,6 +141,16 @@
         }
       }
     },
+    "通过 nodeloc Android App 发布 · %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posted via the nodeloc Android app · %1$@ · %2$@"
+          }
+        }
+      }
+    },
     "，" : {
       "localizations" : {
         "en" : {
@@ -28471,6 +28481,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continue with X"
+          }
+        }
+      }
+    },
+    "通过 nodeloc iOS App 发布 · %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posted via the nodeloc iOS app · %1$@ · %2$@"
           }
         }
       }

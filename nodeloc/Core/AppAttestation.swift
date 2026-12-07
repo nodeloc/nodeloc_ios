@@ -20,7 +20,7 @@ import DeviceCheck
 import Foundation
 import UIKit
 
-final class AppAttestation: CheckinAttestation {
+final class AppAttestation: CheckinAttestation, PostDeviceAttestation {
     static let shared = AppAttestation()
 
     private let defaults = UserDefaults.standard
@@ -59,6 +59,48 @@ final class AppAttestation: CheckinAttestation {
     func checkinVerdict(_ status: String?, client: DiscourseClient) {
         guard status == "key_unknown", let user = client.auth.username?.lowercased() else { return }
         forget(Self.slot(for: user))
+    }
+
+    // MARK: Post device (发帖设备)
+
+    /// `client_device` for a post whose body is `raw`: this device's model,
+    /// OS and app version, signed with the same registered key (registering
+    /// one first if this account has none yet) over a fresh `post` challenge.
+    /// The assertion's `clientDataHash` is the SHA-256 of `PostDevicePayload`.
+    func clientDevice(raw: String, client: DiscourseClient) async -> [String: String]? {
+        guard !serverLacksIt, service.isSupported,
+              let user = client.auth.username?.lowercased(),
+              let userID = client.auth.userID else { return nil }
+        let slot = Self.slot(for: user)
+        if let until = defaults.object(forKey: slot + Self.refusedSuffix) as? Date, until > .now { return nil }
+        let device = DeviceInfo.current
+        do {
+            let key = try await registeredKey(slot: slot, client: client)
+            let challenge = try await challenge(Self.purposePost, client: client)
+            let payload = PostDevicePayload.text(
+                platform: "ios",
+                deviceModel: device.model,
+                osVersion: device.os,
+                appVersion: device.appVersion,
+                userID: userID,
+                bodySHA256: Self.hex(Data(SHA256.hash(data: Data(raw.utf8)))),
+                challenge: challenge
+            )
+            let assertion = try await service.generateAssertion(key.apple, clientDataHash: Self.digest(payload))
+            return [
+                "platform": "ios",
+                "app_version": device.appVersion,
+                "device_model": device.model,
+                "os_version": device.os,
+                "key_id": key.id,
+                "challenge": challenge,
+                "attestation": assertion.base64EncodedString(),
+            ]
+        } catch {
+            if (error as? DiscourseError)?.statusCode == 404 { serverLacksIt = true }
+            if (error as? DCError)?.code == .invalidKey { forget(slot) }
+            return nil
+        }
     }
 
     // MARK: Registration
@@ -126,6 +168,7 @@ final class AppAttestation: CheckinAttestation {
 
     static let purposeRegister = "register"
     static let purposeCheckin = "checkin"
+    static let purposePost = "post"
     private static let refusedSuffix = ".refusedUntil"
     private static let deviceRefused: Set<String> = ["invalid_attestation", "attestation_untrusted"]
     private static let refusedBackoff: TimeInterval = 7 * 24 * 60 * 60
@@ -138,6 +181,10 @@ final class AppAttestation: CheckinAttestation {
 
     static func digest(_ message: String) -> Data {
         Data(SHA256.hash(data: Data(message.utf8)))
+    }
+
+    static func hex(_ data: Data) -> String {
+        data.map { String(format: "%02x", $0) }.joined()
     }
 
     /// Standard base64 (DeviceCheck's key id) to unpadded base64url (the API's).

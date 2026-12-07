@@ -685,6 +685,16 @@ enum VoteDirection: String, Codable, Identifiable {
 
 /// A user's badge inside one node, as the web shows it beside their name on
 /// that node's posts: text plus a tag look (colour, style, icon).
+/// The device a post was sent from (`posted_via`, mobile-api.md 发帖设备):
+/// only on posts an app sent with a device proof the server verified.
+nonisolated struct PostedVia: Codable, Hashable, Sendable {
+    /// `ios` or `android`.
+    let platform: String
+    let deviceModel: String
+    let osVersion: String
+    let appVersion: String?
+}
+
 nonisolated struct NodeFlair: Decodable, Hashable, Sendable {
     let text: String
     let color: String?
@@ -764,6 +774,8 @@ struct TopicPost: Decodable, Identifiable {
     /// The author's badge inside this post's node (节点用户标识), set by the
     /// node's managers. Drawn like a tag.
     let nodeFlair: NodeFlair?
+    /// The verified device an app sent it from; nil for web posts.
+    let postedVia: PostedVia?
     /// The viewer's own permissions on this post, decided server-side. A
     /// category moderator gets `canEdit`/`canDelete` on posts in their node and
     /// not elsewhere, so reading these is what keeps a node moderator's reach

@@ -478,6 +478,8 @@ nonisolated struct NLPost: Codable, Sendable {
     let viewerBookmarked: Bool?
     let authorFlair: Flair?
     let authorBlocked: Bool?
+    /// The verified device an app sent it from (mobile-api.md 发帖设备).
+    let postedVia: PostedVia?
     /// Post translation (mobile-api.md 帖子翻译, 2026-11-29): the original's
     /// language (`zh-CN`, `en` …) and its own name (「简体中文」), absent when
     /// unknown, deleted, hidden or a status post. `translated` means `html` is

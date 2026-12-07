@@ -137,6 +137,8 @@ final class TopicStore {
     private(set) var titleStyles: [String: TitleStyle] = [:]
     /// The OP's 小尾巴 from discourse-mobile, shown beside its timestamp.
     var firstPostSource: String?
+    /// The verified device the OP was sent from (发帖设备).
+    var firstPostVia: PostedVia?
     /// When the OP was *written*. The `Post` a list hands over carries the
     /// topic's bump time — right for a feed row, which sorts by activity, wrong
     /// for the author line of the first post.
@@ -341,6 +343,7 @@ final class TopicStore {
             firstAuthorTitle = nil
             titleStyles = [:]
             firstPostSource = nil
+            firstPostVia = nil
             firstPostTime = nil
             pinnedPostIDs = []
             revealedContent = [:]
@@ -475,6 +478,7 @@ final class TopicStore {
             lottery = firstPost.lottery
             firstAuthorTitle = firstPost.userTitle
             firstPostSource = firstPost.mobileSource
+            firstPostVia = firstPost.postedVia
             firstPostTime = DiscourseFormat.relative(firstPost.createdAt)
             canEditFirstPost = firstPost.canEdit ?? false
             firstPostEditCount = max(0, (firstPost.version ?? 1) - 1)
@@ -1111,6 +1115,7 @@ final class TopicStore {
                     voteDirection: Self.direction(for: post),
                     canVoteDown: post.canVoteDown ?? false,
                     mobileSource: post.mobileSource,
+                    postedVia: post.postedVia,
                     isPinned: pinnedPostIDs.contains(post.id),
                     isDeletedPlaceholder: post.deletedPostPlaceholder ?? false,
                     deletedByModerator: post.deletedByKind == "moderator",
@@ -2066,6 +2071,7 @@ final class TopicStore {
                     voteDirection: Self.direction(for: post),
                     canVoteDown: post.canVoteDown ?? false,
                     mobileSource: post.mobileSource,
+                    postedVia: post.postedVia,
                     isDeletedPlaceholder: post.deletedPostPlaceholder ?? false,
                     deletedByModerator: post.deletedByKind == "moderator",
                     deleteReason: post.deleteReason,
