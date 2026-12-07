@@ -32,6 +32,7 @@ struct nodelocApp: App {
             Task { await PushNotificationService.shared.syncRegistration() }
         }
         DiscourseClient.checkinAttestation = AppAttestation.shared
+        DiscourseClient.postDeviceAttestation = AppAttestation.shared
         GamePrewarmer.shared.start()
         #if DEBUG
         // `-NLDebugGame builtin` opens the game container's test game.

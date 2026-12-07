@@ -182,6 +182,9 @@ struct PostComment: Identifiable {
     /// The 小尾巴 the author's app reported at posting time, e.g. "iPhone" —
     /// decoration only, since a client asserts its own hardware.
     let mobileSource: String?
+    /// The verified device an app sent it from (发帖设备): the phone icon after
+    /// the time.
+    let postedVia: PostedVia?
     /// Pinned to the top of the thread by staff (discourse-community).
     let isPinned: Bool
     /// The reply is deleted, or its author is on this viewer's ignore list. Its
@@ -250,6 +253,7 @@ struct PostComment: Identifiable {
         canVoteUp: Bool = true,
         canVoteDown: Bool = true,
         mobileSource: String? = nil,
+        postedVia: PostedVia? = nil,
         isPinned: Bool = false,
         isDeletedPlaceholder: Bool = false,
         deletedByModerator: Bool = false,
@@ -296,6 +300,7 @@ struct PostComment: Identifiable {
         self.canVoteUp = canVoteUp
         self.canVoteDown = canVoteDown
         self.mobileSource = mobileSource
+        self.postedVia = postedVia
         self.isPinned = isPinned
         self.isDeletedPlaceholder = isDeletedPlaceholder
         self.deletedByModerator = deletedByModerator
