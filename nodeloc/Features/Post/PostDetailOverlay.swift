@@ -1356,6 +1356,7 @@ struct PostDetailOverlay: View {
                     Text(topic.firstPostTime ?? post.time)
                         .font(Theme.body(12))
                         .foregroundStyle(Theme.textFaint)
+                    PostDeviceBadge(via: topic.firstPostVia)
                     postSourceBadge(topic.firstPostSource)
                 }
             }
@@ -2408,6 +2409,8 @@ private struct NestedReplyRow: View {
             Text("· \(comment.time)")
                 .font(Theme.body(12))
                 .foregroundStyle(Theme.textFaint)
+
+            PostDeviceBadge(via: comment.postedVia)
 
             postSourceBadge(comment.mobileSource)
 
