@@ -127,7 +127,8 @@ struct LotteryView: View {
     /// Refetches the lottery (once the draw time passes, to pick up the result).
     var onRefresh: () async -> Void = {}
     var onCancel: () -> Void = {}
-    var loadParticipants: () async throws -> LotteryParticipantsResponse = {
+    /// One page of everyone who bought tickets, from the given offset.
+    var loadParticipants: (Int) async throws -> LotteryParticipantsResponse = { _ in
         throw DiscourseError.badResponse(404, message: nil, code: "not_found")
     }
     var onOpenProfile: (String) -> Void = { _ in }
@@ -661,7 +662,7 @@ struct LotteryView: View {
 
 struct LotteryPeopleSheet: View {
     enum Content: Identifiable {
-        case participants(load: () async throws -> LotteryParticipantsResponse, total: Int)
+        case participants(load: (Int) async throws -> LotteryParticipantsResponse, total: Int)
         case winners(level: String, prize: String, people: [LotteryParticipant])
 
         var id: String {
@@ -679,6 +680,9 @@ struct LotteryPeopleSheet: View {
     @State private var people: [LotteryParticipant]?
     @State private var ticketTotal: Int?
     @State private var errorText: String?
+    /// Where the next page of participants starts; nil when all are here.
+    @State private var nextOffset: Int?
+    @State private var isLoadingMore = false
 
     var body: some View {
         NavigationStack {
@@ -696,9 +700,27 @@ struct LotteryPeopleSheet: View {
                             ForEach(Array(people.enumerated()), id: \.offset) { index, person in
                                 row(person, index: index)
                             }
+                            if nextOffset != nil {
+                                Button {
+                                    Task { await loadMore() }
+                                } label: {
+                                    HStack {
+                                        Spacer()
+                                        if isLoadingMore {
+                                            ProgressView()
+                                        } else {
+                                            Text("加载更多")
+                                                .font(Theme.body(15, weight: .medium))
+                                        }
+                                        Spacer()
+                                    }
+                                }
+                                .disabled(isLoadingMore)
+                                .onAppear { Task { await loadMore() } }
+                            }
                         } footer: {
-                            if case .participants = content, let ticketTotal {
-                                Text("共 \(people.count) 人，售出 \(LotteryText.count(ticketTotal)) 张")
+                            if case let .participants(_, total) = content, let ticketTotal {
+                                Text("共 \(max(total, people.count)) 人，售出 \(LotteryText.count(ticketTotal)) 张")
                             }
                         }
                     }
@@ -732,14 +754,29 @@ struct LotteryPeopleSheet: View {
         switch content {
         case let .participants(load, _):
             do {
-                let response = try await load()
+                let response = try await load(0)
                 people = response.participants
                 ticketTotal = response.ticketCount
+                nextOffset = response.nextOffset
             } catch {
                 errorText = AppString("参与者加载失败")
             }
         case let .winners(_, _, list):
             people = list
+        }
+    }
+
+    /// The next page, reached by scrolling to the bottom or tapping 加载更多.
+    private func loadMore() async {
+        guard case let .participants(load, _) = content, let offset = nextOffset, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        do {
+            let response = try await load(offset)
+            people = (people ?? []) + response.participants
+            nextOffset = response.nextOffset
+        } catch {
+            ToastCenter.shared.show(AppString("参与者加载失败"))
         }
     }
 
@@ -755,11 +792,27 @@ struct LotteryPeopleSheet: View {
                     variant: index % 2,
                     size: 34
                 )
-                Text(isMe ? AppString("\(person.username ?? "")（我）") : (person.username ?? ""))
-                    .font(Theme.body(15, weight: isMe ? .semibold : .regular))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isMe ? AppString("\(person.username ?? "")（我）") : (person.username ?? ""))
+                        .font(Theme.body(15, weight: isMe ? .semibold : .regular))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    if person.refunded == true {
+                        Text("已退款")
+                            .font(Theme.body(12))
+                            .foregroundStyle(Theme.textMuted)
+                    }
+                }
                 Spacer(minLength: 8)
+                if person.won == true {
+                    Text(person.prizeName?.isEmpty == false ? person.prizeName! : AppString("中奖"))
+                        .font(Theme.body(12, weight: .bold))
+                        .foregroundStyle(LotteryPalette.luckText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(LotteryPalette.luckFill, in: Capsule())
+                }
                 if let tickets = person.tickets {
                     Text("\(LotteryText.count(tickets)) 张")
                         .font(Theme.body(14))

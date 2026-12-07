@@ -1577,9 +1577,10 @@ struct DiscourseClient {
         return try Self.shaped(DiscourseShape.lottery(envelope.lottery, isOwner: isOwner, nodeSlug: nodeSlug))
     }
 
-    /// `GET /api/v1/lotteries/{id}/participants` — everyone, most tickets first.
-    func lotteryParticipants(lotteryID: Int) async throws -> LotteryParticipantsResponse {
-        let list: NLLotteryParticipants = try await get("api/v1/lotteries/\(lotteryID)/participants")
+    /// `GET /api/v1/lotteries/{id}/participants` — a page of everyone, most
+    /// tickets first; open or ended alike. `next_offset` is nil on the last page.
+    func lotteryParticipants(lotteryID: Int, offset: Int = 0, limit: Int = 100) async throws -> LotteryParticipantsResponse {
+        let list: NLLotteryParticipants = try await get("api/v1/lotteries/\(lotteryID)/participants?offset=\(offset)&limit=\(limit)")
         return try Self.shaped([
             "participants": list.participants.map { holder -> [String: Any] in
                 [
@@ -1587,10 +1588,14 @@ struct DiscourseClient {
                     "avatar_template": DiscourseShape.value(holder.avatarUrl),
                     "tickets": DiscourseShape.value(holder.tickets),
                     "joined_at": DiscourseShape.time(holder.joinedAt),
+                    "refunded": holder.refunded ?? false,
+                    "won": holder.won ?? false,
+                    "prize_name": DiscourseShape.value(holder.prizeName),
                 ]
             },
             "participant_count": DiscourseShape.value(list.participantCount),
             "ticket_count": DiscourseShape.value(list.ticketCount),
+            "next_offset": DiscourseShape.value(list.nextOffset),
         ])
     }
 

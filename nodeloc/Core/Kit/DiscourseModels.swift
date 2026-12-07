@@ -995,13 +995,20 @@ struct LotteryParticipant: Decodable, Equatable {
     let tickets: Int?
     let joinedAt: String?
     let isRandom: Bool?
+    /// Only in the full list: the tickets were paid back (failed or closed).
+    var refunded: Bool? = nil
+    /// Only in the full list of a drawn lottery: the prize level this person won.
+    var won: Bool? = nil
+    var prizeName: String? = nil
 }
 
-/// `GET /api/v1/lotteries/{id}/participants`.
+/// `GET /api/v1/lotteries/{id}/participants`, a page of it.
 struct LotteryParticipantsResponse: Decodable {
     let participants: [LotteryParticipant]
     let participantCount: Int?
     let ticketCount: Int?
+    /// Where the next page starts; nil on the last one.
+    var nextOffset: Int? = nil
 }
 
 struct LotteryWinner: Decodable, Equatable {

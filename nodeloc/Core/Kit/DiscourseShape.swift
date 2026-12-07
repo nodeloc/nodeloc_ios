@@ -536,7 +536,9 @@ enum DiscourseShape {
             "max_tickets_per_user": value(lottery.maxTickets),
             "min_trust_level": value(lottery.minTrustLevel),
             "members_only": lottery.membersOnly ?? false,
-            "viewer_is_node_member": value(me == nil ? nil : isMember(ofNode: nodeSlug)),
+            // The server's own answer when it sends one; before it did, the
+            // reader's nodes as this app knows them.
+            "viewer_is_node_member": value(me == nil ? nil : (lottery.viewerIsMember ?? isMember(ofNode: nodeSlug))),
             "draw_at": time(lottery.drawAt),
             "drawn_at": time(lottery.drawnAt),
             "status": value(lottery.status),

@@ -928,9 +928,9 @@ final class TopicStore {
         }
     }
 
-    func lotteryParticipants() async throws -> LotteryParticipantsResponse {
+    func lotteryParticipants(offset: Int = 0) async throws -> LotteryParticipantsResponse {
         guard let lottery else { throw DiscourseError.badResponse(404, message: nil, code: "not_found") }
-        return try await client.lotteryParticipants(lotteryID: lottery.id)
+        return try await client.lotteryParticipants(lotteryID: lottery.id, offset: offset)
     }
 
     /// The server's own words ("升到白银后才能参与这个抽奖") read better than a

@@ -1061,7 +1061,7 @@ struct PostDetailOverlay: View {
                         isBusy: topic.isLotteryBusy,
                         onRefresh: { await topic.refreshLottery() },
                         onCancel: { Task { await topic.cancelLottery() } },
-                        loadParticipants: { try await topic.lotteryParticipants() },
+                        loadParticipants: { offset in try await topic.lotteryParticipants(offset: offset) },
                         onOpenProfile: { name in
                             openProfile(UserProfileTarget(username: name, displayName: nil, avatarURL: nil))
                         }
