@@ -236,8 +236,9 @@ final class LeaderboardStore {
     private(set) var balance: Int?
     private(set) var weekGain: Int?
     private(set) var monthGain: Int?
-    private(set) var checkin: NLCheckinState?
-    private(set) var isCheckingIn = false
+    /// Shared with the profile's top bar and the 能量 page (`CheckinCenter`).
+    var checkin: NLCheckinState? { CheckinCenter.shared.current }
+    var isCheckingIn: Bool { CheckinCenter.shared.isCheckingIn }
     /// 如何获得能量 rows that depend on site settings the reader can see.
     private(set) var taskRange: (lo: Int, hi: Int)?
     private(set) var inviteRewards: NLInviteOverview.Rewards?
@@ -287,34 +288,25 @@ final class LeaderboardStore {
         async let account = try? client.pointsAccount()
         async let week = try? client.leaderboard(period: .week, page: 1, limit: 1)
         async let month = try? client.leaderboard(period: .month, page: 1, limit: 1)
-        async let state = try? client.checkinState()
+        async let state: Void = CheckinCenter.shared.refresh()
         async let tasks = try? client.weeklyTasks()
         async let invites = try? client.inviteOverview()
         balance = await account?.balance
         weekGain = await week?.me?.value
         monthGain = await month?.me?.value
-        checkin = await state
+        await state
         let energies = (await tasks)?.tasks.compactMap(\.energy).filter { $0 > 0 } ?? []
         if let lo = energies.min(), let hi = energies.max() { taskRange = (lo, hi) }
         inviteRewards = await invites?.overview.rewards
     }
 
     func checkIn() async {
-        guard !isCheckingIn else { return }
-        isCheckingIn = true
-        defer { isCheckingIn = false }
-        do {
-            let response = try await client.checkIn()
-            if response.success == true, let points = response.points {
-                ToastCenter.shared.show(AppString("签到成功，获得 \(points) 能量"))
-            } else if let message = response.message, !message.isEmpty {
-                ToastCenter.shared.show(message)
-            }
-        } catch {
-            ToastCenter.shared.showError(error)
+        guard let response = await CheckinCenter.shared.checkIn(), response.success == true else { return }
+        if let after = response.balance {
+            balance = after
+        } else {
+            balance = (try? await client.pointsAccount())?.balance ?? balance
         }
-        checkin = try? await client.checkinState()
-        balance = (try? await client.pointsAccount())?.balance ?? balance
     }
 }
 

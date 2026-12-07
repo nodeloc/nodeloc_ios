@@ -168,8 +168,12 @@ final class EnergyStore {
     private(set) var account: NLPointsAccount?
     private(set) var month: NLPointsMonth?
     private(set) var rank: Int?
-    private(set) var checkin: NLCheckinState?
-    private(set) var isCheckingIn = false
+    /// Shared with the profile's top bar and 财富榜 (`CheckinCenter`).
+    var checkin: NLCheckinState? { CheckinCenter.shared.current }
+    var isCheckingIn: Bool { CheckinCenter.shared.isCheckingIn }
+    /// The check-in state couldn't be read, so the card says so rather than
+    /// leaving a gap where the button goes.
+    private(set) var checkinFailed = false
 
     private(set) var filter = LedgerFilter()
     private(set) var entries: [NLLedgerPage.Entry] = []
@@ -192,11 +196,12 @@ final class EnergyStore {
         async let account = try? client.pointsAccount()
         async let month = try? client.pointsMonth()
         async let board = try? client.leaderboard(period: .all, page: 1, limit: 1)
-        async let checkin = try? client.checkinState()
+        async let checkin: Void = CheckinCenter.shared.refresh(force: true)
         self.account = await account ?? self.account
         self.month = await month ?? self.month
         if let me = await board?.me { rank = me.rank ?? 0 }
-        self.checkin = await checkin ?? self.checkin
+        await checkin
+        checkinFailed = self.checkin == nil
     }
 
     func setFilter(_ filter: LedgerFilter) async {
@@ -239,20 +244,14 @@ final class EnergyStore {
     }
 
     func checkIn() async {
-        guard !isCheckingIn else { return }
-        isCheckingIn = true
-        defer { isCheckingIn = false }
-        do {
-            let response = try await client.checkIn()
-            if response.success == true, let points = response.points {
-                ToastCenter.shared.show(AppString("签到成功，获得 \(points) 能量"))
-            } else if let message = response.message, !message.isEmpty {
-                ToastCenter.shared.show(message)
-            }
-        } catch {
-            ToastCenter.shared.showError(error)
-        }
-        await loadAll()
+        guard let response = await CheckinCenter.shared.checkIn() else { return }
+        // The award is a new ledger row and a new balance.
+        if response.success == true { await loadAll() }
+    }
+
+    func retryCheckinState() async {
+        await CheckinCenter.shared.refresh(force: true)
+        checkinFailed = checkin == nil
     }
 
     /// The last twelve months, Beijing time, newest first — what the month
@@ -453,6 +452,26 @@ struct EnergyPage: View {
                 .buttonStyle(.pressable)
                 .disabled(store.isCheckingIn)
             }
+        } else if store.checkinFailed {
+            // Was a silent gap: the reader couldn't tell 签到 from a glitch.
+            Button {
+                Task { await store.retryCheckinState() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .bold))
+                    Text(AppString("签到状态加载失败，点此重试"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .font(Theme.body(13, weight: .medium))
+                .foregroundStyle(EnergyPalette.nightMuted)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(.white.opacity(0.12), in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.pressable)
         }
     }
 
