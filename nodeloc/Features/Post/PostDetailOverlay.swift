@@ -1061,7 +1061,7 @@ struct PostDetailOverlay: View {
                         isBusy: topic.isLotteryBusy,
                         onRefresh: { await topic.refreshLottery() },
                         onCancel: { Task { await topic.cancelLottery() } },
-                        loadParticipants: { try await topic.lotteryParticipants() },
+                        loadParticipants: { offset in try await topic.lotteryParticipants(offset: offset) },
                         onOpenProfile: { name in
                             openProfile(UserProfileTarget(username: name, displayName: nil, avatarURL: nil))
                         }
@@ -2063,6 +2063,11 @@ struct PostDetailOverlay: View {
                     let message = topic.pluginErrorText ?? AppString("参与失败。")
                     topic.pluginErrorText = nil
                     return .failure(LotteryBuyError(message: message))
+                },
+                onJoinNode: topic.topicCategoryID == nil ? nil : {
+                    if await topic.joinLotteryNode() {
+                        ToastCenter.shared.show(AppString("已加入节点，可以买票了"))
+                    }
                 }
             )
         } else {

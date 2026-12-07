@@ -127,7 +127,8 @@ struct LotteryView: View {
     /// Refetches the lottery (once the draw time passes, to pick up the result).
     var onRefresh: () async -> Void = {}
     var onCancel: () -> Void = {}
-    var loadParticipants: () async throws -> LotteryParticipantsResponse = {
+    /// One page of everyone who bought tickets, from the given offset.
+    var loadParticipants: (Int) async throws -> LotteryParticipantsResponse = { _ in
         throw DiscourseError.badResponse(404, message: nil, code: "not_found")
     }
     var onOpenProfile: (String) -> Void = { _ in }
@@ -446,6 +447,9 @@ struct LotteryView: View {
         if let level = lottery.minTrustLevel, level > 0 {
             parts.append(AppString("参与者需\(LotteryText.tierName(level))及以上"))
         }
+        if lottery.membersOnly == true {
+            parts.append(AppString("仅本节点成员"))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -658,7 +662,7 @@ struct LotteryView: View {
 
 struct LotteryPeopleSheet: View {
     enum Content: Identifiable {
-        case participants(load: () async throws -> LotteryParticipantsResponse, total: Int)
+        case participants(load: (Int) async throws -> LotteryParticipantsResponse, total: Int)
         case winners(level: String, prize: String, people: [LotteryParticipant])
 
         var id: String {
@@ -676,6 +680,9 @@ struct LotteryPeopleSheet: View {
     @State private var people: [LotteryParticipant]?
     @State private var ticketTotal: Int?
     @State private var errorText: String?
+    /// Where the next page of participants starts; nil when all are here.
+    @State private var nextOffset: Int?
+    @State private var isLoadingMore = false
 
     var body: some View {
         NavigationStack {
@@ -693,9 +700,27 @@ struct LotteryPeopleSheet: View {
                             ForEach(Array(people.enumerated()), id: \.offset) { index, person in
                                 row(person, index: index)
                             }
+                            if nextOffset != nil {
+                                Button {
+                                    Task { await loadMore() }
+                                } label: {
+                                    HStack {
+                                        Spacer()
+                                        if isLoadingMore {
+                                            ProgressView()
+                                        } else {
+                                            Text("加载更多")
+                                                .font(Theme.body(15, weight: .medium))
+                                        }
+                                        Spacer()
+                                    }
+                                }
+                                .disabled(isLoadingMore)
+                                .onAppear { Task { await loadMore() } }
+                            }
                         } footer: {
-                            if case .participants = content, let ticketTotal {
-                                Text("共 \(people.count) 人，售出 \(LotteryText.count(ticketTotal)) 张")
+                            if case let .participants(_, total) = content, let ticketTotal {
+                                Text("共 \(max(total, people.count)) 人，售出 \(LotteryText.count(ticketTotal)) 张")
                             }
                         }
                     }
@@ -729,14 +754,29 @@ struct LotteryPeopleSheet: View {
         switch content {
         case let .participants(load, _):
             do {
-                let response = try await load()
+                let response = try await load(0)
                 people = response.participants
                 ticketTotal = response.ticketCount
+                nextOffset = response.nextOffset
             } catch {
                 errorText = AppString("参与者加载失败")
             }
         case let .winners(_, _, list):
             people = list
+        }
+    }
+
+    /// The next page, reached by scrolling to the bottom or tapping 加载更多.
+    private func loadMore() async {
+        guard case let .participants(load, _) = content, let offset = nextOffset, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        do {
+            let response = try await load(offset)
+            people = (people ?? []) + response.participants
+            nextOffset = response.nextOffset
+        } catch {
+            ToastCenter.shared.show(AppString("参与者加载失败"))
         }
     }
 
@@ -752,11 +792,27 @@ struct LotteryPeopleSheet: View {
                     variant: index % 2,
                     size: 34
                 )
-                Text(isMe ? AppString("\(person.username ?? "")（我）") : (person.username ?? ""))
-                    .font(Theme.body(15, weight: isMe ? .semibold : .regular))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isMe ? AppString("\(person.username ?? "")（我）") : (person.username ?? ""))
+                        .font(Theme.body(15, weight: isMe ? .semibold : .regular))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    if person.refunded == true {
+                        Text("已退款")
+                            .font(Theme.body(12))
+                            .foregroundStyle(Theme.textMuted)
+                    }
+                }
                 Spacer(minLength: 8)
+                if person.won == true {
+                    Text(person.prizeName?.isEmpty == false ? person.prizeName! : AppString("中奖"))
+                        .font(Theme.body(12, weight: .bold))
+                        .foregroundStyle(LotteryPalette.luckText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(LotteryPalette.luckFill, in: Capsule())
+                }
                 if let tickets = person.tickets {
                     Text("\(LotteryText.count(tickets)) 张")
                         .font(Theme.body(14))
@@ -781,6 +837,20 @@ struct LotteryEligibility {
     var room: Int { max(0, cap - owned) }
     var least: Int { max(1, (lottery.minTicketsPerUser ?? 1) - owned) }
 
+    /// A members-only lottery and the reader is known not to be in the node.
+    /// Unknown (nil) lets them try: the server has the last word (403
+    /// `members_only`).
+    var needsToJoinNode: Bool {
+        lottery.membersOnly == true && lottery.viewerIsNodeMember == false
+    }
+
+    /// The blocker joining the node would lift: nothing else stands in the way.
+    func blocksOnlyOnNode(now: Date = Date()) -> Bool {
+        needsToJoinNode && blocker(now: now) == Self.joinNodeBlocker
+    }
+
+    static var joinNodeBlocker: String { AppString("仅本节点成员可参与，加入节点后再来") }
+
     /// Why the viewer can't buy, or nil when they can.
     func blocker(now: Date = Date()) -> String? {
         if !lottery.isOpen || lottery.isDrawing(now: now) { return AppString("正在开奖") }
@@ -790,6 +860,7 @@ struct LotteryEligibility {
         if let need = lottery.minTrustLevel, need > 0, let mine = lottery.viewerTrustLevel, mine < need {
             return AppString("升到\(LotteryText.tierName(need))后才能参与")
         }
+        if needsToJoinNode { return Self.joinNodeBlocker }
         if room <= 0 { return AppString("每人最多 \(cap) 张，你已经买满了") }
         if owned == 0 && lottery.isFull { return AppString("参与人数已满") }
         return nil
@@ -805,9 +876,12 @@ struct LotteryActionBar: View {
     let onGuest: () -> Void
     /// Buys; returns the number of tickets added, or the server's reason.
     let onBuy: (Int, Bool) async -> Result<Int, LotteryBuyError>
+    /// Joins the topic's node, for a members-only lottery; nil hides 加入节点.
+    var onJoinNode: (() async -> Void)? = nil
 
     @State private var balance: Int?
     @State private var showsBuy = false
+    @State private var isJoining = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -826,6 +900,9 @@ struct LotteryActionBar: View {
     private func bar(now: Date) -> some View {
         let eligibility = LotteryEligibility(lottery: lottery, isGuest: isGuest)
         let blocker = eligibility.blocker(now: now)
+        // Only the node stands in the way: the button joins it instead.
+        let joins = onJoinNode != nil && eligibility.blocksOnlyOnNode(now: now)
+        let enabled = blocker == nil || joins
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("每张 1 能量")
@@ -851,21 +928,31 @@ struct LotteryActionBar: View {
             .accessibilityLabel(Text("回复"))
 
             Button {
-                if isGuest { onGuest() } else { showsBuy = true }
+                if isGuest {
+                    onGuest()
+                } else if joins, let onJoinNode {
+                    isJoining = true
+                    Task {
+                        await onJoinNode()
+                        isJoining = false
+                    }
+                } else {
+                    showsBuy = true
+                }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "ticket")
+                    Image(systemName: joins ? "person.badge.plus" : "ticket")
                         .font(.system(size: 15, weight: .semibold))
-                    Text(buttonTitle(eligibility, blocker: blocker))
+                    Text(joins ? AppString("加入本节点") : buttonTitle(eligibility, blocker: blocker))
                 }
                 .font(Theme.body(16, weight: .bold))
-                .foregroundStyle(blocker == nil ? Color.white : Theme.textMuted)
+                .foregroundStyle(enabled ? Color.white : Theme.textMuted)
                 .padding(.horizontal, 22)
                 .frame(minWidth: 104, minHeight: 44)
-                .background(blocker == nil ? LotteryPalette.red : Theme.chip, in: Capsule())
+                .background(enabled ? LotteryPalette.red : Theme.chip, in: Capsule())
             }
             .buttonStyle(.pressable)
-            .disabled(blocker != nil)
+            .disabled(!enabled || isJoining)
         }
         .padding(.leading, 18)
         .padding(.trailing, 8)

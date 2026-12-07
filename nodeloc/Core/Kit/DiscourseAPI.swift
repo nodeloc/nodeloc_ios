@@ -1572,14 +1572,15 @@ struct DiscourseClient {
     }
 
     /// `GET /api/v1/posts/{id}/lottery` on its own, for a refresh after buying.
-    func lottery(postID: Int, isOwner: Bool) async throws -> PostLottery {
+    func lottery(postID: Int, isOwner: Bool, nodeSlug: String? = nil) async throws -> PostLottery {
         let envelope: NLLotteryEnvelope = try await get("api/v1/posts/\(postID)/lottery")
-        return try Self.shaped(DiscourseShape.lottery(envelope.lottery, isOwner: isOwner))
+        return try Self.shaped(DiscourseShape.lottery(envelope.lottery, isOwner: isOwner, nodeSlug: nodeSlug))
     }
 
-    /// `GET /api/v1/lotteries/{id}/participants` — everyone, most tickets first.
-    func lotteryParticipants(lotteryID: Int) async throws -> LotteryParticipantsResponse {
-        let list: NLLotteryParticipants = try await get("api/v1/lotteries/\(lotteryID)/participants")
+    /// `GET /api/v1/lotteries/{id}/participants` — a page of everyone, most
+    /// tickets first; open or ended alike. `next_offset` is nil on the last page.
+    func lotteryParticipants(lotteryID: Int, offset: Int = 0, limit: Int = 100) async throws -> LotteryParticipantsResponse {
+        let list: NLLotteryParticipants = try await get("api/v1/lotteries/\(lotteryID)/participants?offset=\(offset)&limit=\(limit)")
         return try Self.shaped([
             "participants": list.participants.map { holder -> [String: Any] in
                 [
@@ -1587,10 +1588,14 @@ struct DiscourseClient {
                     "avatar_template": DiscourseShape.value(holder.avatarUrl),
                     "tickets": DiscourseShape.value(holder.tickets),
                     "joined_at": DiscourseShape.time(holder.joinedAt),
+                    "refunded": holder.refunded ?? false,
+                    "won": holder.won ?? false,
+                    "prize_name": DiscourseShape.value(holder.prizeName),
                 ]
             },
             "participant_count": DiscourseShape.value(list.participantCount),
             "ticket_count": DiscourseShape.value(list.ticketCount),
+            "next_offset": DiscourseShape.value(list.nextOffset),
         ])
     }
 
@@ -1621,6 +1626,7 @@ struct DiscourseClient {
             "min_participants": draft.minParticipants,
             "max_participants": draft.parsedMaxParticipants ?? 0,
             "min_trust_level": draft.minTrustLevel,
+            "members_only": draft.membersOnly,
             "prizes": draft.completeLevels.map { ["name": $0.name, "prize": $0.prize, "quantity": $0.quantity] as [String: Any] },
         ]
         do {

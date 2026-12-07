@@ -972,6 +972,12 @@ nonisolated struct NLLottery: Codable, Sendable {
     let minParticipants: Int?
     let maxParticipants: Int?
     let minTrustLevel: Int?
+    /// Only members of the topic's node (and its owner) may buy tickets;
+    /// anyone else gets 403 `members_only`.
+    let membersOnly: Bool?
+    /// The reader is in the topic's node (its owner counts); false signed
+    /// out. Older servers leave it out.
+    let viewerIsMember: Bool?
     let participantCount: Int?
     let ticketCount: Int?
     let myTickets: Int?
@@ -984,11 +990,23 @@ nonisolated struct NLLotteryTickets: Codable, Sendable {
     let tickets: Int
 }
 
-/// `GET /api/v1/lotteries/{id}/participants`.
+/// `GET /api/v1/lotteries/{id}/participants`, a page of it.
 nonisolated struct NLLotteryParticipants: Codable, Sendable {
-    let participants: [NLLottery.Holder]
+    struct Participant: Codable, Sendable {
+        let username: String
+        let avatarUrl: String?
+        let tickets: Int?
+        let joinedAt: String?
+        /// Failed or closed: the tickets were paid back.
+        let refunded: Bool?
+        let won: Bool?
+        let prizeName: String?
+    }
+    let participants: [Participant]
     let participantCount: Int?
     let ticketCount: Int?
+    /// Null on the last page; older servers send everything at once and leave it out.
+    let nextOffset: Int?
 }
 
 nonisolated struct NLRedEnvelopeEnvelope: Codable, Sendable {

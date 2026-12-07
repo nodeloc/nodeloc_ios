@@ -348,7 +348,7 @@ enum DiscourseShape {
                 let isCreator = me.map { me in
                     post.authorId.map { $0 == me.id } ?? isAuthor
                 } ?? false
-                object["lottery"] = self.lottery(lottery, isOwner: isCreator)
+                object["lottery"] = self.lottery(lottery, isOwner: isCreator, nodeSlug: topic.nodeSlug)
             }
             if let redEnvelope, post.postNumber > 1,
                let claim = redEnvelope.claims?.first(where: { $0.postId == post.id }) {
@@ -500,7 +500,9 @@ enum DiscourseShape {
         return object
     }
 
-    static func lottery(_ lottery: NLLottery, isOwner: Bool = false) -> Object {
+    /// `nodeSlug` is the topic's node, for `viewer_is_node_member` on a
+    /// members-only lottery.
+    static func lottery(_ lottery: NLLottery, isOwner: Bool = false, nodeSlug: String? = nil) -> Object {
         let me = state.me
         let myName = me?.username.lowercased()
         let participants = lottery.participants ?? []
@@ -533,6 +535,10 @@ enum DiscourseShape {
             "min_tickets_per_user": value(lottery.minTickets),
             "max_tickets_per_user": value(lottery.maxTickets),
             "min_trust_level": value(lottery.minTrustLevel),
+            "members_only": lottery.membersOnly ?? false,
+            // The server's own answer when it sends one; before it did, the
+            // reader's nodes as this app knows them.
+            "viewer_is_node_member": value(me == nil ? nil : (lottery.viewerIsMember ?? isMember(ofNode: nodeSlug))),
             "draw_at": time(lottery.drawAt),
             "drawn_at": time(lottery.drawnAt),
             "status": value(lottery.status),
@@ -555,6 +561,16 @@ enum DiscourseShape {
             "participants": participants.map(holder),
             "winners": winners,
         ]
+    }
+
+    /// Whether the reader joined the node, from `/api/v1/me/nodes` or the
+    /// directory's `joined`; nil while neither has been read. A node's owner
+    /// is one of its members, so that covers them too.
+    static func isMember(ofNode slug: String?) -> Bool? {
+        guard let slug, !slug.isEmpty else { return nil }
+        if state.myNodes[slug] != nil || state.nodesBySlug[slug]?.joined == true { return true }
+        if !state.myNodes.isEmpty || state.nodesBySlug[slug]?.joined != nil { return false }
+        return nil
     }
 
     static func redEnvelope(_ envelope: NLRedEnvelope) -> Object {
