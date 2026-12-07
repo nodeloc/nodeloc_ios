@@ -2112,6 +2112,18 @@ final class ComposeStore {
         }
     }
 
+    /// Uploads a video file from disk with progress. Not through
+    /// `ComposeUploadQueue`: a video can take many minutes, and images picked
+    /// meanwhile shouldn't wait behind it (the server counts videos apart).
+    func uploadVideo(fileURL: URL, fileName: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void) async throws -> NLVideo {
+        guard DiscourseAuth.shared.isAuthenticated else {
+            throw ComposeUploadError.notAuthenticated
+        }
+        pendingUploadCount += 1
+        defer { pendingUploadCount = max(0, pendingUploadCount - 1) }
+        return try await client.uploadVideo(fileURL: fileURL, fileName: fileName, mimeType: mimeType, progress: progress)
+    }
+
     /// Uploads a video poster frame. Named after the video's SHA1 because
     /// Discourse links the two by filename, not by markdown.
     func uploadVideoPoster(data: Data, videoSHA1: String) async throws -> DiscourseUpload {
@@ -2129,9 +2141,14 @@ final class ComposeStore {
     }
 
     /// Human-readable text for an upload failure shown on an attachment tile.
-    func uploadFailureText(_ error: Error) -> String {
+    func uploadFailureText(_ error: Error) -> String { Self.uploadFailureText(error) }
+
+    static func uploadFailureText(_ error: Error) -> String {
         if let composeError = error as? ComposeUploadError { return composeError.message }
-        if case DiscourseError.badResponse(let status, _, _) = error {
+        if case DiscourseError.badResponse(let status, let message, _) = error {
+            // The server says what was wrong ("视频超过 500 MB", "只支持 MP4、MOV…",
+            // "站点没有开启视频上传", the daily cap); that beats a guess from the status.
+            if status != 401, let message, !message.isEmpty { return message }
             switch status {
             case 429: return AppString("上传太频繁，请稍后重试。")
             case 413: return AppString("图片太大，站点拒绝了上传。")
