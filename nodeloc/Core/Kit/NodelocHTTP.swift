@@ -406,7 +406,12 @@ struct NodelocHTTP {
                 return try await perform(request, retriesRemaining: retriesRemaining - 1)
             }
         }
+        return try validated(data, http, for: request)
+    }
 
+    /// The 2xx check every answer goes through: anything else becomes a
+    /// `DiscourseError.badResponse` carrying the server's message.
+    private func validated(_ data: Data, _ http: HTTPURLResponse, for request: URLRequest) throws -> (data: Data, response: HTTPURLResponse) {
         guard (200...299).contains(http.statusCode) else {
             let envelope = Self.errorEnvelope(from: data)
             #if DEBUG
@@ -424,6 +429,103 @@ struct NodelocHTTP {
             throw DiscourseError.badResponse(http.statusCode, message: envelope.message, code: envelope.code)
         }
         return (data, http)
+    }
+
+    // MARK: Large file uploads
+
+    /// Uploads a file on disk as one multipart part, reporting progress.
+    ///
+    /// For videos: they run to hundreds of MB, so the body is spooled to a
+    /// temporary file rather than built in memory, and sent with an upload
+    /// task whose delegate reports how much has gone out. Its own session
+    /// waits longer than the usual 30 seconds between packets: once the last
+    /// byte is in, the server still moves the file into storage (maybe S3)
+    /// before it answers.
+    func uploadFile(
+        _ path: String,
+        fileURL: URL,
+        fieldName: String = "file",
+        fileName: String,
+        mimeType: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> Data {
+        var request: URLRequest
+        do {
+            request = try makeRequest("POST", path)
+        } catch {
+            throw DiscourseError.decoding(error)
+        }
+        let boundary = "Boundary-\(UUID().uuidString)"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = Self.uploadIdleTimeout
+
+        let bodyURL: URL
+        do {
+            bodyURL = try await Task.detached(priority: .userInitiated) {
+                try Self.spoolMultipartBody(boundary: boundary, fieldName: fieldName, fileName: fileName, mimeType: mimeType, fileURL: fileURL)
+            }.value
+        } catch {
+            throw DiscourseError.transport(error)
+        }
+        defer { try? FileManager.default.removeItem(at: bodyURL) }
+
+        let delegate = UploadProgressDelegate(progress)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await Self.uploadSession.upload(for: request, fromFile: bodyURL, delegate: delegate)
+        } catch {
+            throw DiscourseError.transport(error)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw DiscourseError.transport(URLError(.badServerResponse))
+        }
+        absorbCookies(from: http)
+        return try validated(data, http, for: request).data
+    }
+
+    /// How long an upload may go without a packet either way.
+    nonisolated static let uploadIdleTimeout: TimeInterval = 300
+
+    /// Like `sharedSession`, but patient enough for a large upload.
+    nonisolated static let uploadSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.timeoutIntervalForRequest = uploadIdleTimeout
+        configuration.timeoutIntervalForResource = 4 * 60 * 60
+        return URLSession(configuration: configuration)
+    }()
+
+    /// Writes `--boundary` headers, the file's bytes and the closing boundary
+    /// to a temporary file, a megabyte at a time.
+    nonisolated static func spoolMultipartBody(boundary: String, fieldName: String, fileName: String, mimeType: String, fileURL: URL) throws -> URL {
+        let bodyURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nodeloc-upload-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: bodyURL.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        do {
+            let output = try FileHandle(forWritingTo: bodyURL)
+            defer { try? output.close() }
+            let input = try FileHandle(forReadingFrom: fileURL)
+            defer { try? input.close() }
+
+            let safeName = fileName.replacingOccurrences(of: "\"", with: "")
+            let head = "--\(boundary)\r\n"
+                + "Content-Disposition: form-data; name=\"\(fieldName)\"; filename=\"\(safeName)\"\r\n"
+                + "Content-Type: \(mimeType)\r\n\r\n"
+            try output.write(contentsOf: Data(head.utf8))
+            while let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty {
+                try output.write(contentsOf: chunk)
+            }
+            try output.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
+        } catch {
+            try? FileManager.default.removeItem(at: bodyURL)
+            throw error
+        }
+        return bodyURL
     }
 
     /// `{"error":{"code","message","fields"}}`. For a validation error the
@@ -487,6 +589,20 @@ struct NodelocHTTP {
         }
         return HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
             .first { $0.name == "nl_session" && !$0.value.isEmpty }?.value
+    }
+}
+
+/// Reports an upload task's progress, as the fraction of the body sent.
+nonisolated final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    private let report: @Sendable (Double) -> Void
+
+    init(_ report: @escaping @Sendable (Double) -> Void) {
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        report(min(1, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
     }
 }
 

@@ -70,9 +70,18 @@ struct ComposeVideoTile: View {
         case .pending, .uploading:
             ZStack {
                 Color.black.opacity(0.28)
-                ProgressView().tint(.white)
+                VStack(spacing: 6) {
+                    ProgressView().tint(.white)
+                    if let progress = attachment.uploadProgress {
+                        // All sent: the server is still moving it into storage.
+                        Text(progress >= 1 ? AppString("正在保存视频…") : AppString("正在上传视频 \(Int(progress * 100))%"))
+                            .font(Theme.body(12, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+                }
             }
-        case .failed:
+        case .failed(let message):
             ZStack {
                 Color.black.opacity(0.44)
                 VStack(spacing: 4) {
@@ -80,6 +89,14 @@ struct ComposeVideoTile: View {
                         .font(.system(size: 20, weight: .bold))
                     Text("重试")
                         .font(Theme.body(12, weight: .semibold))
+                    // Why it failed: too large, a format the server refused, the daily cap…
+                    if !message.isEmpty {
+                        Text(message)
+                            .font(Theme.body(11))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                            .padding(.horizontal, 16)
+                    }
                 }
                 .foregroundStyle(.white)
             }
