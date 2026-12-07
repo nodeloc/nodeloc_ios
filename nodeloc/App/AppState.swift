@@ -346,6 +346,8 @@ struct Chat: Identifiable, Hashable {
     let time: String
     var unread: Bool
     var avatarURL: URL? = nil
+    /// New messages in the channel, for the row's badge.
+    var unreadCount: Int = 0
     var threadUnreadCount: Int = 0
 }
 

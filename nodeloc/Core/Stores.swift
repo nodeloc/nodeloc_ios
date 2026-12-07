@@ -2539,6 +2539,9 @@ private enum ChatListMapper {
         let name = displayName(for: channel)
         let message = messageText(for: channel)
         let unreadCount = tracking?.totalUnreadCount ?? channel.currentUserMembership?.unreadCount ?? 0
+        // What the row's badge counts: new messages in the channel itself.
+        // Mentions are among them, so they are not added again.
+        let messageUnreadCount = tracking?.unreadCount ?? channel.currentUserMembership?.unreadCount ?? 0
         let threadUnreadCount = tracking?.watchedThreadsUnreadCount ?? 0
 
         return Chat(
@@ -2550,6 +2553,7 @@ private enum ChatListMapper {
             time: DiscourseFormat.relative(channel.lastMessage?.createdAt ?? tracking?.lastReplyCreatedAt),
             unread: unreadCount > 0,
             avatarURL: avatarURL(for: channel),
+            unreadCount: max(0, messageUnreadCount),
             threadUnreadCount: threadUnreadCount
         )
     }
@@ -3498,6 +3502,7 @@ final class MessageCenterStore {
         for index in conversations.indices { conversations[index].unread = false }
         for index in chats.indices {
             chats[index].unread = false
+            chats[index].unreadCount = 0
             chats[index].threadUnreadCount = 0
         }
 
@@ -3698,6 +3703,7 @@ final class MessageCenterStore {
     func markChatChannelRead(channelID: Int, messageID: Int) async {
         if let index = chats.firstIndex(where: { $0.id == channelID }) {
             chats[index].unread = false
+            chats[index].unreadCount = 0
             chats[index].threadUnreadCount = 0
         }
         unreadChat = chats.reduce(0) { $0 + $1.threadUnreadCount + ($1.unread ? 1 : 0) }
@@ -4794,22 +4800,41 @@ final class ChatConversationStore {
             )
             guard loadedChannelID == chat.id else { return }
             applyChannelMessages(ChatMessageMapper.messages(from: response))
-            lastReadMessageID = response.meta?.lastReadId
+            let lastRead = response.meta?.lastReadId
+            lastReadMessageID = lastRead
             seenUpToID = 0
             if channelTargetMessageID == nil {
                 try? await ChatStorage.shared.absorb(rawPage: raw, channelID: chat.id)
             }
-            let target = initialScrollTarget(
-                for: messages,
-                targetMessageID: channelTargetMessageID ?? response.meta?.targetMessageId,
-                isExplicitTarget: channelTargetMessageID != nil,
-                hasUnread: chat.unread
-            )
-            channelInitialScrollMessageID = target.messageID
-            channelInitialScrollIsUnread = target.isUnread
+            // Where the reader left off wins: the message they last had at
+            // the bottom of the screen. Then the server's read marker — the
+            // first message after it. Then the newest.
+            //
+            // The marker used to be ignored here: the API sends no target
+            // message, so any conversation with unread messages fell through
+            // to "first message of the page", which opened group chats (where
+            // there is nearly always something unread) at the top every time.
             channelInitialScrollRestores = false
             if channelTargetMessageID == nil {
                 await restorePosition(channelID: chat.id)
+                guard loadedChannelID == chat.id else { return }
+            }
+            if !channelInitialScrollRestores {
+                let marker = channelTargetMessageID ?? response.meta?.targetMessageId ?? lastRead.flatMap { $0 > 0 ? $0 : nil }
+                if channelTargetMessageID == nil, let marker {
+                    await loadHistory(reaching: marker, channelID: chat.id)
+                    guard loadedChannelID == chat.id else { return }
+                }
+                let target = initialScrollTarget(
+                    for: messages,
+                    targetMessageID: marker,
+                    isExplicitTarget: channelTargetMessageID != nil,
+                    // Unread with no marker (a channel the server doesn't
+                    // track for this reader) has no "first unread" to go to.
+                    hasUnread: false
+                )
+                channelInitialScrollMessageID = target.messageID
+                channelInitialScrollIsUnread = target.isUnread
             }
         } catch {
             // With a cached copy on screen, fail quietly — the live loop or
@@ -5588,6 +5613,17 @@ final class ChatConversationStore {
         return true
     }
 
+    /// Pages back (a few pages at most) until the page reaches `messageID`,
+    /// so the first message after the read marker is on it. More unread than
+    /// that and the oldest loaded one is as close as it gets.
+    private func loadHistory(reaching messageID: Int, channelID: Int) async {
+        for _ in 0..<4 where hasMoreHistory {
+            guard let oldest = messages.first(where: { $0.id > 0 })?.id, oldest > messageID else { return }
+            await loadOlderMessages(channelID: channelID)
+            guard loadedChannelID == channelID else { return }
+        }
+    }
+
     /// After the live page: restore the stored position, paging back a few
     /// pages if it is older than the page. A message that's gone (deleted, or
     /// further back than that) falls back to the server's marker, which the
@@ -5627,7 +5663,8 @@ final class ChatConversationStore {
         }
 
         if let targetMessageID {
-            if let firstUnread = messages.first(where: { $0.id > targetMessageID }) {
+            // The reader's own messages after the marker aren't news to them.
+            if let firstUnread = messages.first(where: { $0.id > targetMessageID && !$0.isMine }) {
                 return (firstUnread.id, true)
             }
             return (messages.last?.id, false)
