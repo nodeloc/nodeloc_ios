@@ -92,6 +92,7 @@ nonisolated struct LotteryDraft: Sendable, Equatable {
     var maxTicketsPerUser = 10
     var minTicketsPerUser = 1
     var minTrustLevel = 1
+    var membersOnly = false
     var drawAt: Date?
     var levels: [LotteryLevel] = [LotteryLevel()]
 
