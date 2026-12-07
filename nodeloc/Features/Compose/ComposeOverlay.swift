@@ -199,6 +199,8 @@ struct ComposeOverlay: View {
     @State private var videoAttachment: ComposeVideoAttachment?
     @State private var editingAttachmentID: UUID?
     @State private var isTrimmingVideo = false
+    /// The Files picker for a video.
+    @State private var isImportingVideoFile = false
     /// Set the instant a video is picked, before the async decode finishes.
     /// Without this the image button stays enabled during that window and both
     /// media kinds can end up attached at once.
@@ -377,6 +379,12 @@ struct ComposeOverlay: View {
         }
         .onChange(of: videoSelection) { _, item in
             ingestPickedVideo(item)
+        }
+        .fileImporter(
+            isPresented: $isImportingVideoFile,
+            allowedContentTypes: ComposeVideoSource.importableTypes
+        ) { result in
+            ingestImportedVideo(result)
         }
         .fullScreenCover(isPresented: $showsNodePicker) {
             ComposeNodePicker(store: store, selection: $selectedCommunity)
@@ -652,7 +660,8 @@ struct ComposeOverlay: View {
                 if let video = videoAttachment {
                     ComposeVideoTile(
                         attachment: video,
-                        onTap: { isTrimmingVideo = true },
+                        // MKV/FLV/WMV/WebM: iOS can't play them, so there's nothing to trim.
+                        onTap: { if video.plan.duration > 0 { isTrimmingVideo = true } },
                         onDelete: { removeVideoAttachment() },
                         onRetry: { Task { await uploadVideoAttachment() } }
                     )
@@ -1051,15 +1060,25 @@ struct ComposeOverlay: View {
         .disabled(store.isSubmitting || blocked)
     }
 
-    /// Single video picker, disabled while images are attached.
+    /// Single video picker, disabled while images are attached: from Photos,
+    /// or from Files for the formats Photos doesn't hold (MKV, FLV, WMV…).
     private var toolbarVideoPicker: some View {
         let blocked = !mediaMode.allowsVideo
 
-        return PhotosPicker(
-            selection: $videoSelection,
-            matching: .videos,
-            preferredItemEncoding: .compatible
-        ) {
+        return Menu {
+            PhotosPicker(
+                selection: $videoSelection,
+                matching: .videos,
+                preferredItemEncoding: .compatible
+            ) {
+                Label(AppString("从相册选择"), systemImage: "photo.on.rectangle")
+            }
+            Button {
+                isImportingVideoFile = true
+            } label: {
+                Label(AppString("从文件选择"), systemImage: "folder")
+            }
+        } label: {
             Group {
                 if uploadingMediaKind == .video {
                     ProgressView()
@@ -1428,7 +1447,28 @@ struct ComposeOverlay: View {
             videoSelection = nil
             return
         }
+        prepareVideo {
+            // As a file: loading a long video as `Data` would hold all of it in memory.
+            guard let picked = try await item.loadTransferable(type: PickedVideoFile.self) else {
+                throw ComposeVideoSource.Failure.unreadable
+            }
+            return picked.url
+        }
+    }
 
+    /// A video chosen in Files: any format the server takes, MKV and FLV too.
+    private func ingestImportedVideo(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        guard !isPreparingVideo, videoAttachment == nil else { return }
+        prepareVideo {
+            try await Task.detached(priority: .userInitiated) {
+                try ComposeVideoSource.copyImported(url)
+            }.value
+        }
+    }
+
+    /// Gets the temp copy, checks it, shows the tile, and starts the upload.
+    private func prepareVideo(_ copy: @escaping () async throws -> URL) {
         isPreparingVideo = true
         Task {
             uploadingMediaKind = .video
@@ -1438,42 +1478,21 @@ struct ComposeOverlay: View {
                 videoSelection = nil
             }
 
-            guard let data = try? await item.loadTransferable(type: Data.self), !data.isEmpty else {
+            let attachment: ComposeVideoAttachment
+            do {
+                let localURL = try await copy()
+                attachment = try await ComposeVideoSource.attachment(forTemporaryFile: localURL)
+            } catch let failure as ComposeVideoSource.Failure {
+                store.errorText = failure.errorDescription
+                return
+            } catch {
                 store.errorText = AppString("无法读取所选视频。")
                 return
             }
 
-            let type = item.supportedContentTypes.first { $0.conforms(to: .movie) } ?? .quickTimeMovie
-            let ext = type.preferredFilenameExtension ?? "mov"
-            let localURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("nodeloc-video-\(UUID().uuidString)")
-                .appendingPathExtension(ext)
-
-            do {
-                try data.write(to: localURL)
-            } catch {
-                store.errorText = AppString("无法暂存所选视频。")
-                return
-            }
-
-            guard let meta = await VideoExporter.metadata(for: localURL) else {
-                VideoExporter.discard(localURL)
-                store.errorText = AppString("无法读取视频信息。")
-                return
-            }
-
-            var attachment = ComposeVideoAttachment(
-                sourceURL: localURL,
-                pixelSize: meta.pixelSize,
-                duration: meta.duration,
-                fileName: "nodeloc-video-\(UUID().uuidString).\(ext)",
-                mimeType: type.preferredMIMEType ?? "video/quicktime"
-            )
-            attachment.posterData = await VideoExporter.posterPNG(for: localURL)
-
             // The composer may have been closed during the decode.
             guard !isComposerClosing else {
-                VideoExporter.discard(localURL)
+                VideoExporter.discard(attachment.sourceURL)
                 return
             }
 
@@ -1482,67 +1501,54 @@ struct ComposeOverlay: View {
         }
     }
 
-    /// Uploads the video, then the poster named after the video's SHA1.
+    /// Uploads the video from its file, with progress. The server makes the
+    /// poster itself when it transcodes, so nothing else goes up.
     private func uploadVideoAttachment() async {
         guard let attachment = videoAttachment else { return }
         let id = attachment.id
         videoAttachment?.upload = .uploading
+        videoAttachment?.uploadProgress = 0
 
-        let payloadURL = attachment.uploadURL
-        guard let data = try? Data(contentsOf: payloadURL, options: .mappedIfSafe) else {
-            guard videoAttachment?.id == id else { return }
-            videoAttachment?.upload = .failed(AppString("无法读取视频文件。"))
+        // A GIF made in the trimmer is an image, and goes up like one.
+        if attachment.mimeType.hasPrefix("image/") {
+            do {
+                guard let data = try? Data(contentsOf: attachment.uploadURL, options: .mappedIfSafe) else {
+                    throw ComposeVideoSource.Failure.unreadable
+                }
+                let upload = try await store.uploadMedia(data: data, fileName: attachment.fileName, mimeType: attachment.mimeType)
+                guard let url = upload.composerURLString else { throw ComposeUploadError.encodingFailed }
+                guard videoAttachment?.id == id else { return }
+                videoAttachment?.upload = .ready(url)
+            } catch {
+                guard videoAttachment?.id == id else { return }
+                videoAttachment?.upload = .failed(store.uploadFailureText(error))
+            }
+            videoAttachment?.uploadProgress = nil
             return
         }
 
         do {
-            let upload = try await store.uploadMedia(
-                data: data,
+            let video = try await store.uploadVideo(
+                fileURL: attachment.uploadURL,
                 fileName: attachment.fileName,
                 mimeType: attachment.mimeType
-            )
-            guard let url = upload.composerURLString else {
-                throw ComposeUploadError.encodingFailed
+            ) { fraction in
+                Task { @MainActor in
+                    // Whole percents: the tile needn't redraw for every packet.
+                    guard videoAttachment?.id == id, videoAttachment?.upload == .uploading else { return }
+                    let rounded = (fraction * 100).rounded(.down) / 100
+                    if videoAttachment?.uploadProgress != rounded { videoAttachment?.uploadProgress = rounded }
+                }
             }
             // The attachment may have been removed or replaced mid-flight.
             guard videoAttachment?.id == id else { return }
-            videoAttachment?.upload = .ready(url)
-            videoAttachment?.videoSHA1 = VideoExporter.sha1(fromUploadURL: upload.url)
-
-            await uploadVideoPoster(id: id)
+            videoAttachment?.upload = .ready(ComposeVideoSource.marker(sha1: video.sha1))
+            videoAttachment?.videoSHA1 = video.sha1
         } catch {
             guard videoAttachment?.id == id else { return }
             videoAttachment?.upload = .failed(store.uploadFailureText(error))
         }
-    }
-
-    /// Discourse pairs a poster to its video purely by filename, so this needs
-    /// the video's SHA1 first. A failure here costs the post's thumbnail, not
-    /// the video, so it never blocks posting — but it is recorded rather than
-    /// swallowed, otherwise a missing thumbnail is undiagnosable.
-    private func uploadVideoPoster(id: UUID) async {
-        guard let attachment = videoAttachment, attachment.id == id else { return }
-
-        guard let posterData = attachment.posterData else {
-            videoAttachment?.posterUpload = .failed(AppString("没有可用的封面帧。"))
-            return
-        }
-        guard let sha1 = attachment.videoSHA1 else {
-            // The upload URL wasn't the expected /uploads/.../<sha1>.<ext>
-            // shape, so there's no filename that Discourse would match.
-            videoAttachment?.posterUpload = .failed(AppString("无法从上传地址解析视频 SHA1，封面已跳过。"))
-            return
-        }
-
-        videoAttachment?.posterUpload = .uploading
-        do {
-            let upload = try await store.uploadVideoPoster(data: posterData, videoSHA1: sha1)
-            guard videoAttachment?.id == id else { return }
-            videoAttachment?.posterUpload = .ready(upload.composerURLString ?? "")
-        } catch {
-            guard videoAttachment?.id == id else { return }
-            videoAttachment?.posterUpload = .failed(store.uploadFailureText(error))
-        }
+        videoAttachment?.uploadProgress = nil
     }
 
     private func removeVideoAttachment() {

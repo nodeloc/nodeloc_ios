@@ -2571,6 +2571,26 @@ struct DiscourseClient {
         return try await upload(data: data, fileName: fileName, mimeType: mimeType)
     }
 
+    /// Uploads a video file from disk (`POST /api/v1/videos`, field `file`),
+    /// reporting progress. The post embeds it as `[video id=<sha1>]` on a line
+    /// of its own; the server transcodes it afterwards, so a fresh upload
+    /// usually answers `pending`.
+    func uploadVideo(
+        fileURL: URL,
+        fileName: String,
+        mimeType: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> NLVideo {
+        let response = try await http.uploadFile(
+            "api/v1/videos",
+            fileURL: fileURL,
+            fileName: fileName,
+            mimeType: mimeType,
+            progress: progress
+        )
+        return try NodelocJSON.decode(NLVideoEnvelope.self, from: response).video
+    }
+
     /// The server makes its own poster frame.
     func uploadVideoPoster(data: Data, videoSHA1: String) async throws -> DiscourseUpload {
         throw DiscourseError.unsupported

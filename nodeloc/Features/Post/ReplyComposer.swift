@@ -4,8 +4,10 @@
 //
 //  The "加入对话" reply bar at the bottom of a post. A simplified WYSIWYG
 //  composer: rich text (real bold/italic/strike, not markdown tokens) exported
-//  to markdown on submit, and one image upload. Images ride as attachment
-//  chips since SwiftUI's rich editor can't inline them. (The GIF picker's
+//  to markdown on submit, one image upload and one video upload. Images ride
+//  as attachment chips since SwiftUI's rich editor can't inline them; a video
+//  shows as a tile and goes into the reply as `[video id=…]`, like the web
+//  editor writes it. (The GIF picker's
 //  button is gone; its code stays unreachable for now.)
 //
 
@@ -115,6 +117,13 @@ struct ReplyComposer: View {
     // Media state.
     @State private var pickerItem: PhotosPickerItem?
     @State private var isUploadingImage = false
+    /// One video per reply, from Photos or Files (`ComposeVideoSource`).
+    @State private var videoAttachment: ComposeVideoAttachment?
+    @State private var videoPickerItem: PhotosPickerItem?
+    @State private var isImportingVideoFile = false
+    @State private var isPreparingVideo = false
+    /// Why a picked video wasn't taken (too large, a format the server refuses).
+    @State private var videoNotice: String?
     @State private var gifQuery = ""
     @State private var gifs: [GifItem] = []
     @State private var isSearchingGifs = false
@@ -163,7 +172,18 @@ struct ReplyComposer: View {
     }
 
     private var hasImage: Bool { !imageAttachments.isEmpty }
-    private var hasAttachments: Bool { !imageAttachments.isEmpty || !gifAttachments.isEmpty }
+    private var hasAttachments: Bool {
+        !imageAttachments.isEmpty || !gifAttachments.isEmpty || videoAttachment?.upload.composerURLString != nil
+    }
+    private var hasVideo: Bool { videoAttachment != nil || isPreparingVideo }
+    /// Sending before the video is up would post the reply without it.
+    private var isVideoBusy: Bool {
+        if isPreparingVideo { return true }
+        switch videoAttachment?.upload {
+        case .pending, .uploading: return true
+        default: return false
+        }
+    }
 
     private var currentHeight: CGFloat {
         isDragging ? previewHeight : restingHeight
@@ -176,7 +196,7 @@ struct ReplyComposer: View {
     }
 
     private var canSubmit: Bool {
-        isAuthenticated && !isSubmitting
+        isAuthenticated && !isSubmitting && !isVideoBusy
             && (!plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasAttachments)
     }
 
@@ -245,6 +265,7 @@ struct ReplyComposer: View {
                 rich = AttributedString()
                 imageAttachments = []
                 gifAttachments = []
+                discardVideo()
                 selection = 0..<0
                 withAnimation(.quicker) { expanded = false }
             }
@@ -252,6 +273,16 @@ struct ReplyComposer: View {
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task { await ingestPickedImage(item) }
+        }
+        .onChange(of: videoPickerItem) { _, item in
+            guard let item else { return }
+            ingestPickedVideo(item)
+        }
+        .fileImporter(
+            isPresented: $isImportingVideoFile,
+            allowedContentTypes: ComposeVideoSource.importableTypes
+        ) { result in
+            ingestImportedVideo(result)
         }
         .fullScreenCover(item: editingImageBinding) { target in
             ImageEditorView(attachment: target.attachment) { edits, data in
@@ -328,7 +359,7 @@ struct ReplyComposer: View {
 
     private var collapsedText: String {
         if !plainText.isEmpty { return ComposerEmojiCodec.plain(rich) }
-        let count = imageAttachments.count + gifAttachments.count
+        let count = imageAttachments.count + gifAttachments.count + (videoAttachment == nil ? 0 : 1)
         if count > 0 { return AppString("已添加 \(count) 个附件") }
         return isAuthenticated ? AppString("加入讨论") : AppString("登录后参与讨论")
     }
@@ -352,6 +383,24 @@ struct ReplyComposer: View {
                 )
             }
             if !gifAttachments.isEmpty { gifAttachmentRow }
+            if let video = videoAttachment {
+                ComposeVideoTile(
+                    attachment: video,
+                    onTap: {},
+                    onDelete: { discardVideo() },
+                    onRetry: { Task { await uploadVideo() } }
+                )
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+            }
+            if let videoNotice {
+                Text(videoNotice)
+                    .font(Theme.body(12))
+                    .foregroundStyle(Theme.danger)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+            }
             // Replies with AFF links need #AFF too (no tag).
             if OffsiteLinkDetector.hasOffsiteLink(plainText) {
                 AffLinkHint()
@@ -664,6 +713,30 @@ struct ReplyComposer: View {
             }
             .disabled(!isAuthenticated || isUploadingImage || hasImage)
 
+            Menu {
+                PhotosPicker(selection: $videoPickerItem, matching: .videos, preferredItemEncoding: .compatible) {
+                    Label(AppString("从相册选择"), systemImage: "photo.on.rectangle")
+                }
+                Button {
+                    isImportingVideoFile = true
+                } label: {
+                    Label(AppString("从文件选择"), systemImage: "folder")
+                }
+            } label: {
+                Group {
+                    if isPreparingVideo {
+                        ProgressView().tint(Theme.accent)
+                    } else {
+                        Image(systemName: "play.rectangle")
+                            .font(.system(size: 17, weight: .medium))
+                    }
+                }
+                .foregroundStyle(hasVideo ? Theme.textFaint : Theme.text)
+                .frame(width: 34, height: 34)
+            }
+            .disabled(!isAuthenticated || hasVideo)
+            .accessibilityLabel(AppString("视频"))
+
 
         }
     }
@@ -762,6 +835,10 @@ struct ReplyComposer: View {
         }
         for gif in gifAttachments {
             result += (result.isEmpty ? "" : "\n\n") + gif.markdown
+        }
+        // On a paragraph of its own: that's the only place the server embeds it.
+        if let marker = videoAttachment?.upload.composerURLString {
+            result += (result.isEmpty ? "" : "\n\n") + marker
         }
         return result
     }
@@ -885,6 +962,85 @@ struct ReplyComposer: View {
                 imageAttachments[current].upload = .failed(AppString("上传失败，点按重试"))
             }
         }
+    }
+
+    // MARK: Video
+
+    private func ingestPickedVideo(_ item: PhotosPickerItem) {
+        guard !hasVideo else { videoPickerItem = nil; return }
+        prepareVideo {
+            // As a file: a long video loaded as `Data` would sit whole in memory.
+            guard let picked = try await item.loadTransferable(type: PickedVideoFile.self) else {
+                throw ComposeVideoSource.Failure.unreadable
+            }
+            return picked.url
+        }
+    }
+
+    private func ingestImportedVideo(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result, !hasVideo else { return }
+        prepareVideo {
+            try await Task.detached(priority: .userInitiated) {
+                try ComposeVideoSource.copyImported(url)
+            }.value
+        }
+    }
+
+    private func prepareVideo(_ copy: @escaping () async throws -> URL) {
+        isPreparingVideo = true
+        videoNotice = nil
+        Task {
+            defer {
+                isPreparingVideo = false
+                videoPickerItem = nil
+            }
+            do {
+                let localURL = try await copy()
+                videoAttachment = try await ComposeVideoSource.attachment(forTemporaryFile: localURL)
+            } catch let failure as ComposeVideoSource.Failure {
+                videoNotice = failure.errorDescription
+                return
+            } catch {
+                videoNotice = AppString("无法读取所选视频。")
+                return
+            }
+            await uploadVideo()
+        }
+    }
+
+    /// Uploads the video file with progress; the tile shows how far it got.
+    private func uploadVideo() async {
+        guard let attachment = videoAttachment else { return }
+        let id = attachment.id
+        videoAttachment?.upload = .uploading
+        videoAttachment?.uploadProgress = 0
+        do {
+            let video = try await DiscourseClient().uploadVideo(
+                fileURL: attachment.uploadURL,
+                fileName: attachment.fileName,
+                mimeType: attachment.mimeType
+            ) { fraction in
+                Task { @MainActor in
+                    guard videoAttachment?.id == id, videoAttachment?.upload == .uploading else { return }
+                    let rounded = (fraction * 100).rounded(.down) / 100
+                    if videoAttachment?.uploadProgress != rounded { videoAttachment?.uploadProgress = rounded }
+                }
+            }
+            guard videoAttachment?.id == id else { return }
+            videoAttachment?.upload = .ready(ComposeVideoSource.marker(sha1: video.sha1))
+            videoAttachment?.videoSHA1 = video.sha1
+        } catch {
+            guard videoAttachment?.id == id else { return }
+            videoAttachment?.upload = .failed(ComposeStore.uploadFailureText(error))
+        }
+        videoAttachment?.uploadProgress = nil
+    }
+
+    /// Drops the video and its temp file.
+    private func discardVideo() {
+        VideoExporter.discard(videoAttachment?.sourceURL)
+        videoAttachment = nil
+        videoNotice = nil
     }
 
     private func removeImage(_ id: UUID) {

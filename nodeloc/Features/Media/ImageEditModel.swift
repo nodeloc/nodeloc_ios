@@ -276,9 +276,9 @@ nonisolated struct ComposeVideoAttachment: Identifiable, Sendable {
     var plan = VideoEditPlan()
     var editsRevision = 0
     var upload: ComposeUploadState = .pending
-    /// The poster rides a second upload, named after the video's SHA1.
-    var posterUpload: ComposeUploadState = .pending
-    /// Extracted from the video upload's `url`, not its base62 `short_url`.
+    /// How much of the file has gone out while `upload` is `.uploading`, 0…1.
+    var uploadProgress: Double?
+    /// The server's content hash for the uploaded video, from its marker.
     var videoSHA1: String?
     /// Set when a trim/GIF export produced a different file to upload.
     var exportedURL: URL?
