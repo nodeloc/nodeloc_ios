@@ -886,12 +886,21 @@ struct PostPoll: Decodable, Identifiable, Equatable {
     let chartType: String?
     let title: String?
     let `public`: Bool?
+    /// Nodeloc additions (nil from an older server): whether a cast vote can
+    /// be changed or withdrawn, whether the viewer may close or reopen the
+    /// poll, and when it was closed by hand.
+    var allowChangeVote: Bool? = nil
+    var canClose: Bool? = nil
+    var closedAt: String? = nil
 
     /// `name` is what `polls_votes` and the vote endpoint key on; it defaults to
     /// "poll" for the first unnamed poll in a post.
     var pollName: String { name ?? "poll" }
 
     var isClosed: Bool { status == "closed" }
+    /// Votes are final: no changing, no withdrawing.
+    var votesAreFinal: Bool { allowChangeVote == false }
+    var isPublicVoters: Bool { `public` == true }
     var isMultiple: Bool { type == "multiple" }
     /// Ranked choice and number polls need UI this client doesn't have; they
     /// render read-only rather than pretending to accept a vote.

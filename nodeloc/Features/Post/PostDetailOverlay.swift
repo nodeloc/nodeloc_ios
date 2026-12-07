@@ -1024,7 +1024,11 @@ struct PostDetailOverlay: View {
                                     },
                                     onRemoveVote: {
                                         Task { await topic.removeVote(pollName: name) }
-                                    }
+                                    },
+                                    onSetClosed: { closed in
+                                        Task { await topic.setPollClosed(pollName: name, closed: closed) }
+                                    },
+                                    loadVoters: { await topic.pollVoters(pollName: name) }
                                 )
                             )
                         }

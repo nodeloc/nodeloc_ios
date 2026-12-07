@@ -1558,6 +1558,19 @@ struct DiscourseClient {
         return try Self.shaped(["poll": DiscourseShape.poll(updated.poll), "vote": [String]()])
     }
 
+    /// The author or staff close a poll early, or reopen one closed by hand.
+    func setPollClosed(pollID: Int, closed: Bool) async throws -> PostPoll {
+        let updated: NLPollEnvelope = try await sendDecoding("PUT", "api/v1/polls/\(pollID)/closed", json: ["closed": closed])
+        return try Self.shaped(DiscourseShape.poll(updated.poll))
+    }
+
+    /// A public poll's voters, keyed by option id (the shaped poll's option
+    /// ids are the same numbers as strings).
+    func pollVoters(pollID: Int) async throws -> [String: [NLPollVoters.Voter]] {
+        let list: NLPollVoters = try await get("api/v1/polls/\(pollID)/voters")
+        return list.byOption
+    }
+
     func participateInLottery(
         lotteryID: Int,
         quantity: Int,

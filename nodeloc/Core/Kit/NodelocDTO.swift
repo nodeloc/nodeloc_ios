@@ -942,6 +942,37 @@ nonisolated struct NLPoll: Codable, Sendable {
     let voted: Bool?
     let resultsVisible: Bool?
     let options: [Option]
+    // Added in 2026-12; older servers leave them out.
+    let multiple: Bool?
+    let maxChoices: Int?
+    let closesAt: String?
+    /// When the author or staff closed it by hand.
+    let closedAt: String?
+    /// always / after_vote / after_close / staff_only.
+    let resultsVisibility: String?
+    let publicVoters: Bool?
+    /// False: a vote, once cast, can't be changed or withdrawn.
+    let allowChangeVote: Bool?
+    let canChangeVote: Bool?
+    /// The viewer may close or reopen it (the post's author, staff).
+    let canClose: Bool?
+}
+
+/// `GET /api/v1/polls/{id}/voters` — a public poll's voters, keyed by option
+/// id. `users` (with avatars) is newer than `voters` (names only).
+nonisolated struct NLPollVoters: Codable, Sendable {
+    struct Voter: Codable, Sendable, Equatable {
+        let username: String
+        let avatarUrl: String?
+    }
+    let voters: [String: [String]]?
+    let users: [String: [Voter]]?
+
+    /// Each option's voters, from `users` when the server sends it.
+    var byOption: [String: [Voter]] {
+        if let users { return users }
+        return (voters ?? [:]).mapValues { $0.map { Voter(username: $0, avatarUrl: nil) } }
+    }
 }
 
 nonisolated struct NLLotteryEnvelope: Codable, Sendable {
