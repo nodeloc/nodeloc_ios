@@ -208,6 +208,7 @@ struct MainView: View {
                 .overlay {
                     ZStack {
                         routedPageLayer
+                        columnPageStack
                         overlayLayer
                     }
                 }
@@ -380,6 +381,24 @@ struct MainView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .trailing).combined(with: .opacity))
             .zIndex(5)
+        }
+    }
+
+    /// The page stack — a post, and whatever is pushed from it — drawn in the
+    /// content column while the sidebar is pinned (iPad landscape), so reading
+    /// a post keeps the sidebar beside it rather than covering the window.
+    /// `AppState.pageStackInColumn` picks this or `ContentView`'s cover when the
+    /// first page opens; only one of them ever draws.
+    ///
+    /// Above `routedPageLayer`, so a post opened from an in-column node or
+    /// profile lands on top of it and ‹ returns to it; below `overlayLayer`,
+    /// so the composer and search still open over the post.
+    @ViewBuilder
+    private var columnPageStack: some View {
+        if app.pageStackInColumn, !app.pageStack.isEmpty {
+            RoutedPageStack()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .zIndex(6)
         }
     }
 
