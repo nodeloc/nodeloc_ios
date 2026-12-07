@@ -972,6 +972,9 @@ nonisolated struct NLLottery: Codable, Sendable {
     let minParticipants: Int?
     let maxParticipants: Int?
     let minTrustLevel: Int?
+    /// Only members of the topic's node (and its owner) may buy tickets;
+    /// anyone else gets 403 `members_only`.
+    let membersOnly: Bool?
     let participantCount: Int?
     let ticketCount: Int?
     let myTickets: Int?

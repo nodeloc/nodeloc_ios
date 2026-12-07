@@ -446,6 +446,9 @@ struct LotteryView: View {
         if let level = lottery.minTrustLevel, level > 0 {
             parts.append(AppString("参与者需\(LotteryText.tierName(level))及以上"))
         }
+        if lottery.membersOnly == true {
+            parts.append(AppString("仅本节点成员"))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -781,6 +784,20 @@ struct LotteryEligibility {
     var room: Int { max(0, cap - owned) }
     var least: Int { max(1, (lottery.minTicketsPerUser ?? 1) - owned) }
 
+    /// A members-only lottery and the reader is known not to be in the node.
+    /// Unknown (nil) lets them try: the server has the last word (403
+    /// `members_only`).
+    var needsToJoinNode: Bool {
+        lottery.membersOnly == true && lottery.viewerIsNodeMember == false
+    }
+
+    /// The blocker joining the node would lift: nothing else stands in the way.
+    func blocksOnlyOnNode(now: Date = Date()) -> Bool {
+        needsToJoinNode && blocker(now: now) == Self.joinNodeBlocker
+    }
+
+    static var joinNodeBlocker: String { AppString("仅本节点成员可参与，加入节点后再来") }
+
     /// Why the viewer can't buy, or nil when they can.
     func blocker(now: Date = Date()) -> String? {
         if !lottery.isOpen || lottery.isDrawing(now: now) { return AppString("正在开奖") }
@@ -790,6 +807,7 @@ struct LotteryEligibility {
         if let need = lottery.minTrustLevel, need > 0, let mine = lottery.viewerTrustLevel, mine < need {
             return AppString("升到\(LotteryText.tierName(need))后才能参与")
         }
+        if needsToJoinNode { return Self.joinNodeBlocker }
         if room <= 0 { return AppString("每人最多 \(cap) 张，你已经买满了") }
         if owned == 0 && lottery.isFull { return AppString("参与人数已满") }
         return nil
@@ -805,9 +823,12 @@ struct LotteryActionBar: View {
     let onGuest: () -> Void
     /// Buys; returns the number of tickets added, or the server's reason.
     let onBuy: (Int, Bool) async -> Result<Int, LotteryBuyError>
+    /// Joins the topic's node, for a members-only lottery; nil hides 加入节点.
+    var onJoinNode: (() async -> Void)? = nil
 
     @State private var balance: Int?
     @State private var showsBuy = false
+    @State private var isJoining = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -826,6 +847,9 @@ struct LotteryActionBar: View {
     private func bar(now: Date) -> some View {
         let eligibility = LotteryEligibility(lottery: lottery, isGuest: isGuest)
         let blocker = eligibility.blocker(now: now)
+        // Only the node stands in the way: the button joins it instead.
+        let joins = onJoinNode != nil && eligibility.blocksOnlyOnNode(now: now)
+        let enabled = blocker == nil || joins
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("每张 1 能量")
@@ -851,21 +875,31 @@ struct LotteryActionBar: View {
             .accessibilityLabel(Text("回复"))
 
             Button {
-                if isGuest { onGuest() } else { showsBuy = true }
+                if isGuest {
+                    onGuest()
+                } else if joins, let onJoinNode {
+                    isJoining = true
+                    Task {
+                        await onJoinNode()
+                        isJoining = false
+                    }
+                } else {
+                    showsBuy = true
+                }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "ticket")
+                    Image(systemName: joins ? "person.badge.plus" : "ticket")
                         .font(.system(size: 15, weight: .semibold))
-                    Text(buttonTitle(eligibility, blocker: blocker))
+                    Text(joins ? AppString("加入本节点") : buttonTitle(eligibility, blocker: blocker))
                 }
                 .font(Theme.body(16, weight: .bold))
-                .foregroundStyle(blocker == nil ? Color.white : Theme.textMuted)
+                .foregroundStyle(enabled ? Color.white : Theme.textMuted)
                 .padding(.horizontal, 22)
                 .frame(minWidth: 104, minHeight: 44)
-                .background(blocker == nil ? LotteryPalette.red : Theme.chip, in: Capsule())
+                .background(enabled ? LotteryPalette.red : Theme.chip, in: Capsule())
             }
             .buttonStyle(.pressable)
-            .disabled(blocker != nil)
+            .disabled(!enabled || isJoining)
         }
         .padding(.leading, 18)
         .padding(.trailing, 8)

@@ -407,6 +407,7 @@ struct ComposeOverlay: View {
                 draft: $lotteryDraft,
                 limits: store.lotteryLimits,
                 trustLevels: store.trustLevelNames,
+                nodeName: selectedCommunity.flatMap { $0.slug.isEmpty ? nil : $0.name },
                 isAttached: lottery != nil
             ) { confirmed in
                 lottery = confirmed

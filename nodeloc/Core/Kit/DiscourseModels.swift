@@ -931,6 +931,11 @@ struct PostLottery: Decodable, Identifiable, Equatable {
     let minTicketsPerUser: Int?
     let maxTicketsPerUser: Int?
     let minTrustLevel: Int?
+    /// 仅本节点成员可参与: only members of the topic's node buy tickets.
+    let membersOnly: Bool?
+    /// Whether the viewer is in the topic's node; nil when unknown (a guest,
+    /// or the reader's nodes not read yet). Only meaningful with `membersOnly`.
+    let viewerIsNodeMember: Bool?
     let drawAt: String?
     let drawnAt: String?
     let status: String?

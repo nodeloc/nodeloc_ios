@@ -255,6 +255,9 @@ nonisolated struct LotteryDraft: Sendable, Equatable {
     /// composer asks for it too.
     var minTicketsPerUser = 1
     var minTrustLevel = 1
+    /// 仅本节点成员可参与 (`members_only`): only members of the topic's node
+    /// (and its owner) may buy tickets.
+    var membersOnly = false
     var drawAt: Date?
     var levels: [LotteryLevel] = [LotteryLevel()]
 
@@ -632,6 +635,9 @@ struct LotterySheet: View {
     @Binding var draft: LotteryDraft
     let limits: LotteryLimits
     let trustLevels: [Int: String]
+    /// The node the topic goes to; the 仅本节点成员可参与 switch shows only
+    /// when there is one.
+    let nodeName: String?
     /// Nil clears an already-attached lottery.
     let onConfirm: (LotteryDraft?) -> Void
 
@@ -642,12 +648,14 @@ struct LotterySheet: View {
         draft: Binding<LotteryDraft>,
         limits: LotteryLimits,
         trustLevels: [Int: String],
+        nodeName: String? = nil,
         isAttached: Bool,
         onConfirm: @escaping (LotteryDraft?) -> Void
     ) {
         _draft = draft
         self.limits = limits
         self.trustLevels = trustLevels
+        self.nodeName = nodeName
         self.isAttached = isAttached
         self.onConfirm = onConfirm
     }
@@ -691,6 +699,16 @@ struct LotterySheet: View {
                     Picker("参与门槛", selection: $working.minTrustLevel) {
                         ForEach(trustLevels.keys.sorted(), id: \.self) { level in
                             Text(trustLevels[level] ?? "TL\(level)").tag(level)
+                        }
+                    }
+                    if let nodeName {
+                        Toggle(isOn: $working.membersOnly) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("仅本节点成员可参与")
+                                Text(AppString("只有加入了「\(nodeName)」的人能买票"))
+                                    .font(Theme.body(12))
+                                    .foregroundStyle(Theme.textMuted)
+                            }
                         }
                     }
                 } footer: {

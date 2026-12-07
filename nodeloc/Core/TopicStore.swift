@@ -881,7 +881,37 @@ final class TopicStore {
             return response.tickets ?? self.lottery?.userTickets
         } catch {
             pluginErrorText = lotteryFailureText(error)
+            if case DiscourseError.badResponse(403, _, let code?) = error, code == "members_only" {
+                // Our idea of the reader's nodes was stale (or unread): read
+                // them again so the bar offers 加入节点 instead of 买票.
+                await client.loadMyNodes()
+                await refreshLottery()
+            }
             return nil
+        }
+    }
+
+    /// The topic's node, by slug, when the directory knows it.
+    var topicNodeSlug: String? {
+        topicCategoryID.flatMap { NodelocAdapterState.shared.nodeSlug(forID: $0) }
+    }
+
+    /// Joins the topic's node so the reader can take part in a members-only
+    /// lottery. Returns whether they are in it now.
+    @discardableResult
+    func joinLotteryNode() async -> Bool {
+        guard let categoryID = topicCategoryID, !isLotteryBusy else { return false }
+        isLotteryBusy = true
+        defer { isLotteryBusy = false }
+        do {
+            let response = try await client.joinNode(categoryID: categoryID)
+            let joined = response.joined ?? true
+            NodeMembership.announce(id: categoryID, joined: joined)
+            await refreshLottery()
+            return joined
+        } catch {
+            pluginErrorText = lotteryFailureText(error)
+            return false
         }
     }
 
@@ -950,7 +980,7 @@ final class TopicStore {
 
     func refreshLottery() async {
         guard let current = lottery, let postID = current.postId ?? firstPostID else { return }
-        if let fresh = try? await client.lottery(postID: postID, isOwner: current.isOwner ?? false) {
+        if let fresh = try? await client.lottery(postID: postID, isOwner: current.isOwner ?? false, nodeSlug: topicNodeSlug) {
             lottery = fresh
         }
     }

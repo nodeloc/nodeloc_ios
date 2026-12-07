@@ -29883,6 +29883,66 @@
           }
         }
       }
+    },
+    "仅本节点成员" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node members only"
+          }
+        }
+      }
+    },
+    "仅本节点成员可参与" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node members only"
+          }
+        }
+      }
+    },
+    "只有加入了「%@」的人能买票" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only people who have joined %@ can buy tickets"
+          }
+        }
+      }
+    },
+    "仅本节点成员可参与，加入节点后再来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node members only. Join the node to take part"
+          }
+        }
+      }
+    },
+    "加入本节点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join node"
+          }
+        }
+      }
+    },
+    "已加入节点，可以买票了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've joined the node. You can buy tickets now"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
