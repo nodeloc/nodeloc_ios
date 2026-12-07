@@ -5722,11 +5722,10 @@ final class ProfileStore {
     var flair: UserFlair?
     /// 升级进度 (discourse-upgrade-process), shown beside the flair.
     var upgradeProgress: UpgradeProgressReport?
-    /// 签到 (discourse-checkin). The plugin keeps no status endpoint — its own
-    /// button remembers the day in localStorage — so the app mirrors that with
-    /// a per-user, per-day key.
-    var hasCheckedInToday = false
-    var isCheckingIn = false
+    /// 签到, shared with the 能量 page and 财富榜 through `CheckinCenter`, so a
+    /// check-in on any of them shows on all.
+    var hasCheckedInToday: Bool { CheckinCenter.shared.hasCheckedInToday }
+    var isCheckingIn: Bool { CheckinCenter.shared.isCheckingIn }
     /// Follower count from discourse-follow.
     var followerCount: Int?
 
@@ -5734,67 +5733,27 @@ final class ProfileStore {
     /// 能量 total arrives separately.
     private var coreStats: (likes: String, topics: String, posts: String)?
 
-    /// 签到. Mirrors the site's own button: post, then remember the day so the
-    /// control reads as done until tomorrow.
+    /// 签到. The shared check-in does the posting, the toast and the state;
+    /// the award lands on the balance at the head of the stat row.
     func checkIn() async {
-        guard !isCheckingIn, !hasCheckedInToday,
-              let username = DiscourseAuth.shared.username else { return }
-        isCheckingIn = true
-        defer { isCheckingIn = false }
-        do {
-            let response = try await client.checkIn()
-            if response.success == true {
-                hasCheckedInToday = true
-                Self.rememberCheckIn(username: username, day: response.userDate)
-                if let points = response.points {
-                    ToastCenter.shared.show(AppString("签到成功，获得 \(points) 能量"))
-                } else {
-                    ToastCenter.shared.show(AppString("签到成功"))
-                }
-                // The award lands on the points balance.
-                if let total = try? await client.pointsTotal(username: username).totalScores {
-                    pointsTotal = total
-                    rebuildStats()
-                }
-            } else {
-                // A refusal ("already signed in today") is normal, not an error.
-                hasCheckedInToday = true
-                Self.rememberCheckIn(username: username, day: nil)
-                ToastCenter.shared.show(response.message ?? AppString("今天已签到"))
-            }
-        } catch {
-            ToastCenter.shared.showError(error)
+        guard !hasCheckedInToday, let username = DiscourseAuth.shared.username else { return }
+        guard let response = await CheckinCenter.shared.checkIn(), response.success == true,
+              username == DiscourseAuth.shared.username else { return }
+        if let balance = response.balance {
+            pointsTotal = balance
+            rebuildStats()
+        } else if let total = try? await client.pointsTotal(username: username).totalScores {
+            pointsTotal = total
+            rebuildStats()
         }
-    }
-
-    private static func checkInKey(username: String) -> String {
-        "nodeloc.checkin.\(username)"
-    }
-
-    private static func today() -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: Date())
     }
 
     /// Re-reads today's 签到 for whoever is signed in now: called when the
-    /// day turns over, when the app comes back, and when the account changes,
-    /// so yesterday's check-in never shows as today's.
+    /// app comes back and when the account changes, so yesterday's check-in
+    /// never shows as today's. The Beijing-midnight turnover is the shared
+    /// check-in's own.
     func refreshCheckInDay() {
-        guard let username = DiscourseAuth.shared.username else {
-            hasCheckedInToday = false
-            return
-        }
-        hasCheckedInToday = Self.checkedIn(username: username)
-    }
-
-    private static func checkedIn(username: String) -> Bool {
-        UserDefaults.standard.string(forKey: checkInKey(username: username)) == today()
-    }
-
-    private static func rememberCheckIn(username: String, day: String?) {
-        UserDefaults.standard.set(day ?? today(), forKey: checkInKey(username: username))
+        Task { await CheckinCenter.shared.refresh() }
     }
 
     /// Rebuilds the header stat row with 能量 first, ahead of 声望.
@@ -6007,7 +5966,7 @@ final class ProfileStore {
         }
 
         upgradeProgress = await upgradeCall
-        hasCheckedInToday = Self.checkedIn(username: username)
+        Task { await CheckinCenter.shared.refresh() }
     }
 
     /// Everything in an aggregate payload except `user`, which the callers
@@ -6019,7 +5978,8 @@ final class ProfileStore {
     private func applyAggregate(
         _ payload: ProfileAggregateResponse,
         username: String,
-        force: Bool
+        force: Bool,
+        fromDisk: Bool = false
     ) {
         if let summary = payload.summary {
             applySummary(summary)
@@ -6038,11 +5998,9 @@ final class ProfileStore {
         // The server's answer, with the device's memory as the fallback. This
         // is the way round it should always have been: a reinstall or a second
         // device used to show a live 签到 button that the server then refused.
-        if let checkedIn = payload.checkin?.checkedInToday {
-            hasCheckedInToday = checkedIn
-            if checkedIn { Self.rememberCheckIn(username: username, day: nil) }
-        } else {
-            hasCheckedInToday = Self.checkedIn(username: username)
+        // Not from a snapshot on disk, which may be from another day.
+        if !fromDisk, let checkedIn = payload.checkin?.checkedInToday {
+            CheckinCenter.shared.noteCheckedInToday(checkedIn, username: username)
         }
 
         // The default tab's first page rides along, which is the sixth request
@@ -6066,7 +6024,7 @@ final class ProfileStore {
         // `user.username` rather than the caller's: the snapshot is the record
         // of who was signed in, and at this point that may be the only place
         // the name exists.
-        applyAggregate(payload, username: user.user.username, force: false)
+        applyAggregate(payload, username: user.user.username, force: false, fromDisk: true)
         // Deliberately *not* marking this `loaded`: the values on screen are
         // from disk and a refresh still has to run. `loaded` is what suppresses
         // that.
@@ -6200,7 +6158,6 @@ final class ProfileStore {
         badgeDetails = []
         accountAge = ""
         upgradeProgress = nil
-        hasCheckedInToday = false
         actionItems = [:]
         loadingTab = nil
         pointsHistory = []
