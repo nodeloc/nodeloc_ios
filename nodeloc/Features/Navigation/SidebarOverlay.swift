@@ -482,7 +482,12 @@ struct SidebarOverlay: View {
     private var mainNavigation: some View {
         VStack(spacing: 2) {
             navRow(AppString("首页"), icon: "house", selected: app.tab == .home && app.pageStack.isEmpty) {
-                perform { app.tab = .home }
+                perform {
+                    // Pinned, a post or page open in the column sits in front of
+                    // the feed: 首页 means back to the feed itself.
+                    if isPinned { app.closeColumnPages() }
+                    app.tab = .home
+                }
             }
             navRow(AppString("财富榜"), icon: "trophy") {
                 perform { app.pushPage(.leaderboard) }
