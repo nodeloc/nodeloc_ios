@@ -1176,17 +1176,11 @@ struct DiscourseClient {
     /// The shaped reply tree before decoding, so the snapshot can keep the
     /// same bytes the decode runs on.
     private func nestedTopicObject(id: Int, sort: String, page: Int) async throws -> [String: Any] {
-        // `/thread` sends no `author_flair`; on the first page the topic's
-        // first 50 posts lend their authors' badges. Failure just means none.
-        async let flairPosts: NLTopicDetail? = page == 0
-            ? try? await get("api/v1/topics/\(id)", query: [URLQueryItem(name: "limit", value: "50")])
-            : nil
         let thread: NLThreadPage = try await get("api/v1/topics/\(id)/thread", query: [
             URLQueryItem(name: "sort", value: Self.replySort(sort)),
             URLQueryItem(name: "offset", value: String(page * Self.pageSize)),
             URLQueryItem(name: "limit", value: String(Self.pageSize)),
         ])
-        if let detail = await flairPosts { state.store(flairsOf: detail.posts, topicID: id) }
         let posts = thread.posts.filter { $0.postNumber > 1 }
         state.store(posts: posts, topicID: id)
         let canModerate = state.topicModerators.contains(id)
