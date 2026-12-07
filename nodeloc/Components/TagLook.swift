@@ -17,17 +17,10 @@
 
 import SwiftUI
 
-// MARK: - Model
+// MARK: - Store
 
-nonisolated struct TagLook: Codable, Sendable, Hashable {
-    var color: String?
-    var style: String?
-    var icon: String?
-
-    static let plain = TagLook(color: nil, style: nil, icon: nil)
-
-    var isStyled: Bool { (color?.isEmpty == false) || (icon?.isEmpty == false) }
-}
+// `TagLook` itself is in Core/Kit/TagLookModel.swift: `NodeFlair` decodes into
+// it, and the core has to build without SwiftUI.
 
 @MainActor
 @Observable
