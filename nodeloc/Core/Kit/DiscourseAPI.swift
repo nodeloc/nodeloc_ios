@@ -1931,11 +1931,19 @@ struct DiscourseClient {
             Self.checkinAttestation?.checkinVerdict(result.attestation?.status, client: self)
             return try Self.shaped([
                 "success": true, "points": result.points, "app_bonus": DiscourseShape.value(result.appBonus),
-                "user_date": DiscourseShape.value(result.day),
+                "user_date": DiscourseShape.value(result.day), "balance": DiscourseShape.value(result.balance),
             ])
-        } catch let error as DiscourseError where error.statusCode == 409 || error.statusCode == 403 {
+        } catch let error as DiscourseError where Self.isAlreadyCheckedIn(error) {
             return try Self.shaped(["success": false, "message": error.errorDescription ?? ""])
         }
+    }
+
+    /// The one refusal that means "done for today". A 403 used to count too,
+    /// but a 403 is also a restricted account or a group that can't check in:
+    /// that read as 今天已签到 and greyed the button, so the reader never saw
+    /// why. Those now surface as the error they are.
+    static func isAlreadyCheckedIn(_ error: DiscourseError) -> Bool {
+        error.serverCode == "already_checked_in" || error.statusCode == 409
     }
 
     func checkinState() async throws -> NLCheckinState {

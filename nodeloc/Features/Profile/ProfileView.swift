@@ -110,7 +110,11 @@ struct ProfileView: View {
                             isBusy: store.isCheckingIn
                         ) {
                             if store.hasCheckedInToday {
-                                ToastCenter.shared.show(AppString("今天已签到，明天再来"))
+                                if let streak = CheckinCenter.shared.current?.streak, streak > 1 {
+                                    ToastCenter.shared.show(AppString("今天已签到，已连续 \(streak) 天，明天再来"))
+                                } else {
+                                    ToastCenter.shared.show(AppString("今天已签到，明天再来"))
+                                }
                             } else {
                                 Task { await store.checkIn() }
                             }
@@ -146,12 +150,9 @@ struct ProfileView: View {
             }
         }
         .task(id: app.authed) { await store.loadPage(isAppAuthed: app.authed) }
-        // 签到 is per day and per account: re-read it when the day turns over
-        // with the app open, when the app comes back, and on an account switch.
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-            // Posted off the main thread; the store is the main actor's.
-            Task { @MainActor in store.refreshCheckInDay() }
-        }
+        // 签到 is per day and per account: re-read it when the app comes back
+        // and on an account switch. The day turning over (Beijing midnight,
+        // not the device's) is `CheckinCenter`'s own.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { store.refreshCheckInDay() }
         }

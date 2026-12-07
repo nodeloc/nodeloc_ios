@@ -101,6 +101,46 @@
         }
       }
     },
+    "%@，已连续签到 %lld 天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld-day streak"
+          }
+        }
+      }
+    },
+    "今天已签到，已连续 %lld 天，明天再来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already checked in today · %lld-day streak. Come back tomorrow"
+          }
+        }
+      }
+    },
+    "签到失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check-in failed: %@"
+          }
+        }
+      }
+    },
+    "签到状态加载失败，点此重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load check-in. Tap to retry"
+          }
+        }
+      }
+    },
     "，" : {
       "localizations" : {
         "en" : {
