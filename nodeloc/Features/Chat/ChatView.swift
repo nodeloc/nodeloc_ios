@@ -366,7 +366,11 @@ struct ChatView: View {
                         .padding(.bottom, 8)
                 }
 
-                if store.isLoading {
+                // Only for a pane with nothing in it yet. A refresh with rows
+                // already up (re-entering, a push, pull-to-refresh) updates
+                // them in place, unread counts included, instead of pushing
+                // the list down under a spinner.
+                if store.isLoading && currentPaneIsEmpty {
                     ProgressView()
                         .tint(Theme.accent)
                         .padding(.top, 44)
@@ -411,6 +415,21 @@ struct ChatView: View {
         .onChange(of: app.scrollToTopRequests) { _, _ in
             withAnimation(.easeOut(duration: 0.3)) {
                 inboxScroll.scrollTo(edge: .top)
+            }
+        }
+    }
+
+    /// Whether the pane on screen has no rows to show.
+    private var currentPaneIsEmpty: Bool {
+        switch selection {
+        case .notifications: return store.notifications.isEmpty
+        case .privateMessages: return store.visibleConversations.isEmpty
+        case .chat:
+            switch chatFilter {
+            case .messages: return store.chats.isEmpty
+            case .threads: return store.threads.isEmpty
+            // Search has its own indicator.
+            case .search: return false
             }
         }
     }
@@ -1007,6 +1026,9 @@ struct PMConversationRow: View {
 private struct MessageChatRow: View {
     let chat: Chat
 
+    /// New messages, the channel's own and its followed threads'.
+    private var badgeCount: Int { chat.unreadCount + chat.threadUnreadCount }
+
     var body: some View {
         HStack(spacing: 13) {
             RemoteAvatar(url: chat.avatarURL, letter: chat.letter, variant: chat.variant, size: 42)
@@ -1030,8 +1052,9 @@ private struct MessageChatRow: View {
                     .lineLimit(2)
             }
 
-            if chat.threadUnreadCount > 0 {
-                Text("\(chat.threadUnreadCount)")
+            if badgeCount > 0 {
+                Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
+                    .monospacedDigit()
                     .font(Theme.body(11, weight: .bold))
                     .foregroundStyle(Theme.accent900)
                     .frame(minWidth: 18, minHeight: 18)
@@ -1766,16 +1789,20 @@ private struct ChatConversationView: View {
     /// view (that conversation opens at the bottom). Channel only: a thread
     /// is a separate view on top of it.
     private func saveReadingPosition() {
-        guard store.selectedThread == nil, !store.messages.isEmpty else { return }
-        let newest = store.messages.last(where: { $0.id > 0 })?.id
-        // Nothing laid out yet (still loading): leave whatever was stored.
-        guard let lastVisible = bottomMessageID else { return }
-        if activeAtBottom || lastVisible == newest {
+        // Not before the transcript has been placed: what is "on screen" then
+        // is wherever layout happened to start, not where the reader was.
+        guard store.selectedThread == nil, !store.messages.isEmpty, isPositioned else { return }
+        if activeAtBottom {
             ChatReadingPosition.save(nil, channelID: chat.id)
-        } else {
-            ChatReadingPosition.save(lastVisible, channelID: chat.id)
+            return
         }
+        let newest = store.messages.last(where: { $0.id > 0 })?.id
+        // The last one seen while scrolling as well, because leaving takes
+        // the rows down — and their frames with them — before this runs.
+        guard let lastVisible = bottomMessageID ?? rowFrames.lastBottom else { return }
+        ChatReadingPosition.save(lastVisible == newest ? nil : lastVisible, channelID: chat.id)
     }
+
 
     private var conversationHeader: some View {
         HStack(spacing: 12) {
@@ -1971,7 +1998,9 @@ private struct ChatConversationView: View {
             // 跳到最新 number. Not while the transcript is still hidden.
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
                 guard isPositioned, store.selectedThread == nil,
-                      let bottom = rowFrames.bottomMostVisible(), bottom > store.seenUpToID else { return }
+                      let bottom = rowFrames.bottomMostVisible() else { return }
+                rowFrames.lastBottom = bottom
+                guard bottom > store.seenUpToID else { return }
                 store.seenUpToID = bottom
             }
             // Rows above a restored position measured late (lazy layout)
@@ -2065,6 +2094,7 @@ private struct ChatConversationView: View {
             // What's on screen the moment it appears has been seen too.
             .onChange(of: isPositioned) { _, shown in
                 guard shown, store.selectedThread == nil else { return }
+                rowFrames.lastBottom = rowFrames.bottomMostVisible() ?? rowFrames.lastBottom
                 if isAtBottom, let newest = store.messages.last?.id {
                     store.seenUpToID = max(store.seenUpToID, newest)
                 } else if let bottom = rowFrames.bottomMostVisible() {
@@ -2733,6 +2763,7 @@ private struct ChatConversationView: View {
             // the reader scrolls.
             restoreAnchorID = targetID
             isAtBottom = false
+            activeAtBottom = false
             followsBottom = false
             proxy.scrollTo(targetID, anchor: .bottom)
             Task {
@@ -3654,6 +3685,9 @@ private struct ChatMessageEditSheet: View {
 private final class ChatRowFrames {
     var frames: [Int: CGRect] = [:]
     var viewport: CGFloat = 0
+    /// The bottom-most row the last time the transcript moved, kept for when
+    /// the rows are already gone (leaving the screen).
+    var lastBottom: Int?
 
     /// The lowest message that is at least partly on screen.
     func bottomMostVisible() -> Int? {
