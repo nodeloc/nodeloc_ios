@@ -4,6 +4,7 @@ import XCTest
 
 /// The check-in answer with and without the app bonus (docs/app-attestation.md
 /// in the Android repository), shaped the way `DiscourseClient.checkIn` does.
+@MainActor
 final class CheckinBonusTests: XCTestCase {
     private func shape(_ json: String) throws -> CheckinResponse {
         let result = try NodelocJSON.decode(NLCheckinResult.self, from: Data(json.utf8))

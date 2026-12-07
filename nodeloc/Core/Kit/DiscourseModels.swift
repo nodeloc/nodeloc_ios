@@ -1311,8 +1311,10 @@ struct CheckinResponse: Decodable {
     let points: Int?
     /// The part of `points` that the attested app check-in earned.
     let appBonus: Int?
-    /// The server's idea of today, in the user's timezone.
+    /// The check-in day the server counted this as (Beijing time).
     let userDate: String?
+    /// The balance after the award, when the server sent it.
+    let balance: Int?
     let message: String?
 
     /// The toast for a claimed day; it names the app bonus only when one was granted.
