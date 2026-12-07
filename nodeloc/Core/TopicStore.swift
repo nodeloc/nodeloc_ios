@@ -830,7 +830,7 @@ final class TopicStore {
         } catch {
             myPollVotes[pollName] = previousVotes
             firstPostPolls = previousPolls
-            pluginErrorText = failureText(error)
+            pluginErrorText = pollFailureText(error)
         }
     }
 
@@ -853,7 +853,7 @@ final class TopicStore {
         } catch {
             myPollVotes[pollName] = previousVotes
             firstPostPolls = previousPolls
-            pluginErrorText = failureText(error)
+            pluginErrorText = pollFailureText(error)
         }
     }
 
@@ -929,8 +929,34 @@ final class TopicStore {
         return PostPoll(
             id: poll.id, name: poll.name, type: poll.type, status: poll.status, results: poll.results,
             min: poll.min, max: poll.max, step: poll.step, options: moved, voters: voters,
-            close: poll.close, chartType: poll.chartType, title: poll.title, public: poll.public
+            close: poll.close, chartType: poll.chartType, title: poll.title, public: poll.public,
+            allowChangeVote: poll.allowChangeVote, canClose: poll.canClose, closedAt: poll.closedAt
         )
+    }
+
+    /// Closes the poll early, or reopens one closed by hand (author, staff).
+    func setPollClosed(pollName: String, closed: Bool) async {
+        guard !pollsInFlight.contains(pollName),
+              let pollID = firstPostPolls.first(where: { $0.pollName == pollName })?.id else { return }
+        pollsInFlight.insert(pollName)
+        defer { pollsInFlight.remove(pollName) }
+        do {
+            let poll = try await client.setPollClosed(pollID: pollID, closed: closed)
+            replacePoll(poll, name: pollName)
+        } catch {
+            pluginErrorText = pollFailureText(error)
+        }
+    }
+
+    /// The server's own words first（「这个投票投了就不能改投或撤回」）.
+    private func pollFailureText(_ error: Error) -> String {
+        lotteryFailureText(error)
+    }
+
+    /// A public poll's voters by option id; empty when the server won't say.
+    func pollVoters(pollName: String) async -> [String: [NLPollVoters.Voter]] {
+        guard let pollID = firstPostPolls.first(where: { $0.pollName == pollName })?.id else { return [:] }
+        return (try? await client.pollVoters(pollID: pollID)) ?? [:]
     }
 
     private func replacePoll(_ poll: PostPoll, name: String) {

@@ -101,6 +101,16 @@
         }
       }
     },
+    "%@（%@ 结束）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (ends %2$@)"
+          }
+        }
+      }
+    },
     "%@，已连续签到 %lld 天" : {
       "localizations" : {
         "en" : {
@@ -111,12 +121,112 @@
         }
       }
     },
+    "14 天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "14 days"
+          }
+        }
+      }
+    },
+    "不能改投" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No vote changes"
+          }
+        }
+      }
+    },
     "今天已签到，已连续 %lld 天，明天再来" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already checked in today · %lld-day streak. Come back tomorrow"
+          }
+        }
+      }
+    },
+    "你已经投过票了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have already voted"
+          }
+        }
+      }
+    },
+    "允许改投和撤回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow changing and withdrawing votes"
+          }
+        }
+      }
+    },
+    "公开投票：大家能看到你投了哪一项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public poll: everyone can see which option you chose"
+          }
+        }
+      }
+    },
+    "已于 %@ 结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ended %@"
+          }
+        }
+      }
+    },
+    "投了就不能改投或撤回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votes can't be changed or withdrawn"
+          }
+        }
+      }
+    },
+    "投票后可以看到结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results show after you vote"
+          }
+        }
+      }
+    },
+    "投票至少要两个选项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A poll needs at least two options"
+          }
+        }
+      }
+    },
+    "现在结束投票？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the poll now?"
           }
         }
       }
@@ -137,6 +247,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't load check-in. Tap to retry"
+          }
+        }
+      }
+    },
+    "结束后不能再投票，结果按设置公布。之后可以重新打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No one can vote after it closes; results are shown as set. You can reopen it later."
+          }
+        }
+      }
+    },
+    "结束后公布结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results show when the poll closes"
+          }
+        }
+      }
+    },
+    "结束投票" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close poll"
+          }
+        }
+      }
+    },
+    "结束时间要在现在之后" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The close time must be in the future"
+          }
+        }
+      }
+    },
+    "结果只有管理员能看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only staff can see the results"
+          }
+        }
+      }
+    },
+    "自定义时间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom time"
+          }
+        }
+      }
+    },
+    "还剩 %lld 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min left"
+          }
+        }
+      }
+    },
+    "还剩 %lld 天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld days left"
+          }
+        }
+      }
+    },
+    "重新打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reopen"
           }
         }
       }

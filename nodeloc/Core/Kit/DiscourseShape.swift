@@ -489,8 +489,11 @@ enum DiscourseShape {
             "min": value(poll.min),
             "max": value(poll.max),
             "voters": value(poll.voters),
-            "close": time(poll.closeAt),
-            "public": poll.public ?? false,
+            "close": time(poll.closeAt ?? poll.closesAt),
+            "public": poll.public ?? poll.publicVoters ?? false,
+            "allow_change_vote": value(poll.allowChangeVote),
+            "can_close": value(poll.canClose),
+            "closed_at": time(poll.closedAt),
         ]
         object["options"] = poll.options.map { option -> Object in
             var item: Object = ["id": String(option.id), "html": option.text]

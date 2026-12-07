@@ -26,8 +26,15 @@ struct PollView: View {
     let isBusy: Bool
     let onVote: ([String]) -> Void
     let onRemoveVote: () -> Void
+    /// Closes (true) or reopens (false) the poll; shown when the server says
+    /// the viewer may (`can_close`).
+    var onSetClosed: ((Bool) -> Void)? = nil
+    /// A public poll's voters by option id, fetched once results show.
+    var loadVoters: (() async -> [String: [NLPollVoters.Voter]])? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var voters: [String: [NLPollVoters.Voter]] = [:]
+    @State private var confirmClose = false
 
     /// Staged selections, sent with 投票 (single or multiple).
     @State private var pending: Set<String> = []
@@ -36,6 +43,23 @@ struct PollView: View {
     @State private var shown: [String: Double] = [:]
 
     private var hasVoted: Bool { !myVotes.isEmpty }
+    /// Refetches the voters when the count or my vote changes.
+    private var voterKey: String { "\(poll.pollName)|\(poll.voters ?? 0)|\(myVotes.joined(separator: ","))|\(showsResults)" }
+    /// Shown above the options, before anyone votes: who can see the vote,
+    /// and that it can't be taken back.
+    private var rules: [String] {
+        var out: [String] = []
+        if poll.isPublicVoters { out.append(AppString("公开投票：大家能看到你投了哪一项")) }
+        if poll.votesAreFinal { out.append(AppString("投了就不能改投或撤回")) }
+        return out
+    }
+    /// Hand-closed polls can be reopened while their written close time is
+    /// still ahead.
+    private var canReopen: Bool {
+        guard poll.isClosed, poll.closedAt != nil else { return false }
+        if let close = DiscourseFormat.date(poll.close), close <= Date() { return false }
+        return true
+    }
     /// The server leaves `votes` out until the reader may see them.
     private var showsResults: Bool {
         poll.options?.contains { $0.votes != nil } ?? false
@@ -60,6 +84,13 @@ struct PollView: View {
         VStack(alignment: .leading, spacing: 14) {
             header
 
+            if !rules.isEmpty {
+                Text(rules.joined(separator: " · "))
+                    .font(Theme.body(12))
+                    .foregroundStyle(Theme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             VStack(spacing: 8) {
                 ForEach(Array((poll.options ?? []).enumerated()), id: \.element.id) { index, option in
                     optionRow(option)
@@ -67,6 +98,15 @@ struct PollView: View {
             }
 
             footer
+        }
+        .task(id: voterKey) {
+            guard poll.isPublicVoters, showsResults, (poll.voters ?? 0) > 0, let loadVoters else { return }
+            voters = await loadVoters()
+        }
+        .confirmationDialog(AppString("现在结束投票？"), isPresented: $confirmClose, titleVisibility: .visible) {
+            Button(AppString("结束投票"), role: .destructive) { onSetClosed?(true) }
+        } message: {
+            Text(AppString("结束后不能再投票，结果按设置公布。之后可以重新打开。"))
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,12 +166,22 @@ struct PollView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
-            Text(poll.isClosed ? AppString("已结束") : AppString("进行中"))
-                .font(Theme.body(12, weight: .bold))
-                .foregroundStyle(poll.isClosed ? Theme.textMuted : Theme.accent)
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .background(poll.isClosed ? Theme.chip : Theme.accent.opacity(0.12), in: Capsule())
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(poll.isClosed ? AppString("已结束") : AppString("进行中"))
+                    .font(Theme.body(12, weight: .bold))
+                    .foregroundStyle(poll.isClosed ? Theme.textMuted : Theme.accent)
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .background(poll.isClosed ? Theme.chip : Theme.accent.opacity(0.12), in: Capsule())
+                if poll.canClose == true, let onSetClosed, !poll.isClosed || canReopen {
+                    Button(poll.isClosed ? AppString("重新打开") : AppString("结束投票")) {
+                        if poll.isClosed { onSetClosed(false) } else { confirmClose = true }
+                    }
+                    .font(Theme.body(12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .disabled(isBusy)
+                }
+            }
         }
     }
 
@@ -144,19 +194,56 @@ struct PollView: View {
     /// 312 人参与 · 11 月 21 日 20:00 结束（还有 3 天）
     private var subline: String {
         var parts = [AppString("\(poll.voters ?? poll.totalVotes) 人参与")]
-        if let close = DiscourseFormat.date(poll.close) {
-            let when = close.formatted(.dateTime.month().day().hour().minute().locale(AppLanguage.resolved.locale))
-            if poll.isClosed || close < Date() {
-                parts.append(AppString("\(when) 结束"))
+        let ended = DiscourseFormat.date(poll.closedAt) ?? DiscourseFormat.date(poll.close).flatMap { $0 <= Date() ? $0 : nil }
+        if poll.isClosed {
+            if let ended {
+                let when = ended.formatted(.dateTime.month().day().hour().minute().locale(AppLanguage.resolved.locale))
+                parts.append(AppString("已于 \(when) 结束"))
             } else {
-                let days = Int(ceil(close.timeIntervalSinceNow / 86_400))
-                parts.append(AppString("\(when) 结束（还有 \(days) 天）"))
+                parts.append(AppString("已结束"))
             }
+        } else if let close = DiscourseFormat.date(poll.close) {
+            let when = close.formatted(.dateTime.month().day().hour().minute().locale(AppLanguage.resolved.locale))
+            parts.append(AppString("\(Self.remaining(until: close))（\(when) 结束）"))
         }
         if poll.isMultiple, let min = poll.min, let max = poll.max {
             parts.append(AppString("可选 \(min)–\(max) 项"))
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// 还剩 2 天 / 还剩 5 小时 / 还剩 12 分钟.
+    static func remaining(until close: Date, now: Date = Date()) -> String {
+        let seconds = max(0, close.timeIntervalSince(now))
+        if seconds >= 86_400 { return AppString("还剩 \(Int(seconds / 86_400)) 天") }
+        if seconds >= 3_600 { return AppString("还剩 \(Int(seconds / 3_600)) 小时") }
+        return AppString("还剩 \(max(1, Int(seconds / 60))) 分钟")
+    }
+
+    /// A public poll's voters under an option: a few faces, then +N.
+    @ViewBuilder
+    private func voterFaces(_ optionID: String) -> some View {
+        if let people = voters[optionID], !people.isEmpty {
+            let shown = people.prefix(8)
+            HStack(spacing: -6) {
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, person in
+                    RemoteAvatar(
+                        url: person.avatarUrl.flatMap { URL(string: $0) },
+                        letter: String(person.username.prefix(1)).uppercased(),
+                        size: 20
+                    )
+                    .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 1.5))
+                }
+                if people.count > shown.count {
+                    Text(verbatim: "+\(people.count - shown.count)")
+                        .font(Theme.body(10, weight: .bold))
+                        .foregroundStyle(Theme.textMuted)
+                        .padding(.leading, 10)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(people.map(\.username).joined(separator: "、"))
+        }
     }
 
     private func optionRow(_ option: PollOptionResult) -> some View {
@@ -176,19 +263,23 @@ struct PollView: View {
                     .font(.system(size: 18, weight: .regular))
                     .foregroundStyle(isSelected ? Theme.accent : Theme.textFaint)
                     .contentTransition(.symbolEffect(.replace))
-                HStack(spacing: 6) {
-                    Text(option.html ?? "")
-                        .font(Theme.body(15, weight: isLeader ? .semibold : .medium))
-                        .foregroundStyle(Theme.text)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                    if isMine && showsResults {
-                        tag(AppString("我的选择"), text: .white, fill: Theme.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(option.html ?? "")
+                            .font(Theme.body(15, weight: isLeader ? .semibold : .medium))
+                            .foregroundStyle(Theme.text)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                        if isMine && showsResults {
+                            tag(AppString("我的选择"), text: .white, fill: Theme.accent)
+                        }
+                        if isLeader {
+                            tag(AppString("最高票"), text: AdminTone.amber.text, fill: AdminTone.amber.fill)
+                        }
                     }
-                    if isLeader {
-                        tag(AppString("最高票"), text: AdminTone.amber.text, fill: AdminTone.amber.fill)
-                    }
+                    voterFaces(option.id)
                 }
+                .padding(.vertical, voters[option.id]?.isEmpty == false ? 6 : 0)
                 Spacer(minLength: 6)
                 // Always laid out, so the row keeps its height and its text
                 // its width when the results appear.
@@ -258,9 +349,24 @@ struct PollView: View {
         return count == 1
     }
 
+    /// Why the counts are hidden, when they are.
+    private var resultsHint: String? {
+        guard !showsResults else { return nil }
+        switch poll.results {
+        case "on_vote": return AppString("投票后可以看到结果")
+        case "on_close": return AppString("结束后公布结果")
+        case "staff_only": return AppString("结果只有管理员能看")
+        default: return nil
+        }
+    }
+
     @ViewBuilder
     private var hint: some View {
-        if canInteract, !hasVoted || hasStagedEdits {
+        if poll.votesAreFinal, hasVoted, !poll.isClosed {
+            Text(AppString("你已经投过票了"))
+        } else if !canInteract, let resultsHint {
+            Text(resultsHint)
+        } else if canInteract, !hasVoted || hasStagedEdits {
             if poll.isMultiple, let min = poll.min, let max = poll.max {
                 Text(AppString("已选 \(pending.count) 项 · 可选 \(min)–\(max) 项"))
                     .monospacedDigit()
@@ -278,7 +384,7 @@ struct PollView: View {
                 .foregroundStyle(Theme.textMuted)
             if canInteract || isBusy {
                 HStack(spacing: 10) {
-                    if hasVoted {
+                    if hasVoted, !poll.votesAreFinal {
                         Button(AppString("取消投票")) { onRemoveVote() }
                             .buttonStyle(.bordered)
                             .tint(.primary)
@@ -306,7 +412,7 @@ struct PollView: View {
     /// Ranked-choice and number polls have no UI here, so they render read-only
     /// rather than pretending a tap will register.
     private var canInteract: Bool {
-        poll.isVotable && !poll.isClosed && !isBusy
+        poll.isVotable && !poll.isClosed && !isBusy && !(poll.votesAreFinal && hasVoted)
     }
 
     private func selectionSymbol(isSelected: Bool) -> String {

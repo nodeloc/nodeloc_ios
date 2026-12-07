@@ -30,6 +30,9 @@ nonisolated enum PollKind: String, Sendable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// What the Nodeloc server accepts (it has no number polls).
+    static let offered: [PollKind] = [.regular, .multiple]
+
     var label: String {
         switch self {
         case .regular: AppString("单选")
@@ -64,7 +67,10 @@ nonisolated enum PollDuration: Int, Sendable, CaseIterable, Identifiable {
     case oneDay = 1
     case threeDays = 3
     case sevenDays = 7
+    case fourteenDays = 14
     case thirtyDays = 30
+    /// A date picked by hand (`PollDraft.customClose`).
+    case custom = -1
 
     var id: Int { rawValue }
 
@@ -74,12 +80,14 @@ nonisolated enum PollDuration: Int, Sendable, CaseIterable, Identifiable {
         case .oneDay: AppString("1 天")
         case .threeDays: AppString("3 天")
         case .sevenDays: AppString("7 天")
+        case .fourteenDays: AppString("14 天")
         case .thirtyDays: AppString("30 天")
+        case .custom: AppString("自定义时间")
         }
     }
 
     func closeDate(from now: Date) -> Date? {
-        guard self != .never else { return nil }
+        guard rawValue > 0 else { return nil }
         return Calendar.current.date(byAdding: .day, value: rawValue, to: now)
     }
 }
@@ -99,8 +107,14 @@ nonisolated struct PollOption: Identifiable, Sendable, Equatable {
 nonisolated struct PollDraft: Sendable, Equatable {
     var kind: PollKind = .regular
     var results: PollResultVisibility = .always
-    var isPublic = true
+    /// Who voted for what is visible to everyone. Off by default, like the
+    /// web composer; voters are told before they vote.
+    var isPublic = false
+    /// Off: a vote, once cast, can't be changed or withdrawn (`change=false`).
+    var allowChangeVote = true
     var duration: PollDuration = .threeDays
+    /// Used when `duration` is `.custom`.
+    var customClose: Date = Date().addingTimeInterval(3 * 86_400)
     var title = ""
     var options: [PollOption] = [PollOption(), PollOption()]
     /// Only meaningful for `.multiple`.
@@ -117,8 +131,8 @@ nonisolated struct PollDraft: Sendable, Equatable {
     /// Mirrors the builder's validations in poll-ui-builder.gjs.
     func validationError(maximumOptions: Int) -> String? {
         let filled = filledOptions
-        if filled.count < 1 {
-            return AppString("投票至少需要一个选项。")
+        if filled.count < 2 {
+            return AppString("投票至少要两个选项")
         }
         if filled.count > maximumOptions {
             return AppString("投票最多 \(maximumOptions) 个选项。")
@@ -130,6 +144,9 @@ nonisolated struct PollDraft: Sendable, Equatable {
             if minChoices < 1 { return AppString("最少可选数至少为 1。") }
             if maxChoices > filled.count { return AppString("最多可选数不能超过选项数量。") }
             if minChoices > maxChoices { return AppString("最少可选数不能大于最多可选数。") }
+        }
+        if duration == .custom, customClose <= Date() {
+            return AppString("结束时间要在现在之后")
         }
         return nil
     }
@@ -145,10 +162,13 @@ nonisolated struct PollDraft: Sendable, Equatable {
             header += " max=\(maxChoices)"
         }
         header += " public=\(isPublic ? "true" : "false")"
+        if !allowChangeVote {
+            header += " change=false"
+        }
         if kind != .number {
             header += " chartType=bar"
         }
-        if let close = duration.closeDate(from: now) {
+        if let close = duration == .custom ? customClose : duration.closeDate(from: now) {
             header += " close=\(Self.iso8601.string(from: close))"
         }
         header += "]"
@@ -379,6 +399,26 @@ struct PollComposerCard: View {
                 multipleChoiceRow
             }
 
+            if draft.duration == .custom {
+                DatePicker(
+                    AppString("结束时间"),
+                    selection: $draft.customClose,
+                    in: Date().addingTimeInterval(5 * 60)...,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+                .font(Theme.body(13))
+                .foregroundStyle(Theme.textMuted)
+            }
+
+            // The settings that change how voting works, spelled out so the
+            // author sees what voters will be told.
+            if !settingsSummary.isEmpty {
+                Text(settingsSummary)
+                    .font(Theme.body(12))
+                    .foregroundStyle(Theme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             // Held back until something is typed — a freshly added poll is
             // always "empty", and flagging that immediately reads as an error
             // the user caused.
@@ -401,7 +441,7 @@ struct PollComposerCard: View {
         HStack(spacing: 8) {
             Menu {
                 Picker("类型", selection: $draft.kind) {
-                    ForEach(PollKind.allCases) { Text($0.label).tag($0) }
+                    ForEach(PollKind.offered) { Text($0.label).tag($0) }
                 }
                 Picker("结果", selection: $draft.results) {
                     ForEach(PollResultVisibility.allCases) { Text($0.label).tag($0) }
@@ -410,9 +450,10 @@ struct PollComposerCard: View {
                     ForEach(PollDuration.allCases) { Text($0.label).tag($0) }
                 }
                 Toggle("公开投票人", isOn: $draft.isPublic)
+                Toggle("允许改投和撤回", isOn: $draft.allowChangeVote)
             } label: {
                 HStack(spacing: 4) {
-                    Text(draft.duration == .never ? AppString("投票不自动结束") : AppString("投票结束于 \(draft.duration.label)"))
+                    Text(durationLabel)
                         .font(Theme.body(14, weight: .medium))
                         .foregroundStyle(Theme.text)
                     Image(systemName: "chevron.down")
@@ -432,6 +473,23 @@ struct PollComposerCard: View {
             }
             .buttonStyle(.pressable)
         }
+    }
+
+    private var durationLabel: String {
+        switch draft.duration {
+        case .never: AppString("投票不自动结束")
+        case .custom:
+            AppString("投票结束于 \(draft.customClose.formatted(.dateTime.month().day().hour().minute().locale(AppLanguage.resolved.locale)))")
+        default: AppString("投票结束于 \(draft.duration.label)")
+        }
+    }
+
+    private var settingsSummary: String {
+        var parts: [String] = []
+        if draft.isPublic { parts.append(AppString("公开投票人")) }
+        if !draft.allowChangeVote { parts.append(AppString("不能改投")) }
+        if draft.results != .always { parts.append(draft.results.label) }
+        return parts.joined(separator: " · ")
     }
 
     private func optionRow(_ option: Binding<PollOption>) -> some View {
