@@ -2614,8 +2614,17 @@ struct DiscourseClient {
         ])
     }
 
-    func videoSuggestions(excludingTopicID: Int? = nil) async throws -> VideoSuggestionsResponse {
-        try Self.shaped(["topics": [Any]()])
+    /// Clips to swipe to after `afterTopicID`, from the backend's video stream
+    /// (docs/specs/mobile-api.md 「视频流」): newest first, continuing from the
+    /// clip on screen. Past the oldest it starts over at the newest and never
+    /// repeats the clip it was asked about, so it only comes back empty when
+    /// the site has no other clip. Uploads only: an embed needs a web page, and
+    /// this player is native. With no topic, the stream from the top.
+    func videoSuggestions(afterTopicID: Int? = nil) async throws -> VideoSuggestionsResponse {
+        let query = [URLQueryItem(name: "provider", value: "upload"), URLQueryItem(name: "limit", value: "12")]
+        let path = afterTopicID.map { "api/v1/topics/\($0)/next-videos" } ?? "api/v1/videos/feed"
+        let list: NLVideoList = try await get(path, query: query)
+        return try Self.shaped(["topics": list.videos.map { ["id": $0.id, "title": $0.title ?? ""] as [String: Any] }])
     }
 
     /// Site emoji, grouped by pack. Standard emoji are typed as characters.

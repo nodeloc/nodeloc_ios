@@ -7,15 +7,14 @@
 
 import Foundation
 
-/// A pool of other people's videos, for the player to page into.
+/// The site's video stream, for the player to page into.
 ///
-/// Source is discourse-anyvideo's own `/anyvideo/videos/suggestions`, which is
-/// built for exactly this: it joins its transcoded videos to first posts of
-/// visible, regular topics, takes the 60 most recently bumped, and samples ten
-/// at random. Walking `latest` for `topic_video_url` — the obvious alternative —
-/// finds almost nothing, because a transcoded upload doesn't set that field:
-/// 300 topics scanned turned up one video, while this endpoint answers with ten
-/// straight away.
+/// Source is the backend's `/api/v1/topics/{id}/next-videos` (docs/specs/
+/// mobile-api.md 「视频流」): topics whose opening post has an uploaded video,
+/// newest first. The walk starts at the clip the pager opened on, and each
+/// refill asks for what comes after the last topic it was given, so swiping
+/// keeps going down the stream rather than circling one batch. Past the
+/// oldest clip the server starts again from the newest.
 ///
 /// It returns topic metadata only, so each pick costs a second request for the
 /// topic itself. That is also what supplies the chrome — author, likes, reply
@@ -32,23 +31,37 @@ final class VideoFeedStore {
     }
 
     private let client = DiscourseClient()
-    /// Suggested topic ids not yet turned into items.
+    /// Topic ids from the stream not yet turned into items.
     private var queue: [Int] = []
-    /// Already handed out (or found to hold no playable video), so a session
-    /// doesn't loop the same clip.
+    /// Already handed out (or found to hold no playable video) in this walk,
+    /// so a stream that has wrapped round does not repeat a clip.
     private var seenTopicIDs: Set<Int> = []
+    /// The topic the current walk started from. A pager opened on another one
+    /// starts a new walk.
+    private var anchor: Int?
+    private var walking = false
+    /// Where the next refill continues the stream from.
+    private var cursor: Int?
     /// Shared so two swipes in a row await one request rather than racing.
-    private var fetchTask: Task<Void, Never>?
+    private var fetchTask: Task<Bool, Never>?
 
     private init() {}
 
-    /// The next video to show. `excluded` is what's already in the pager.
-    func next(excluding excluded: Set<Int>) async -> Item? {
-        // Two rounds: the queue can run dry, or every id in it can turn out to
-        // be excluded, and either way one refill is worth trying.
-        for _ in 0..<2 {
+    /// The next video to show after `start`, the clip the pager opened on.
+    /// `excluded` is what's already in the pager.
+    func next(after start: Int?, excluding excluded: Set<Int>) async -> Item? {
+        if !walking || start != anchor {
+            walking = true
+            anchor = start
+            cursor = start
+            queue = []
+            seenTopicIDs = []
+        }
+        // Bounded: a batch can be all clips already shown, or topics whose
+        // video has gone, and the stream is not asked forever.
+        for _ in 0..<3 {
             if let item = await takeNext(excluding: excluded) { return item }
-            await refill(excluding: excluded)
+            guard await refill() else { return nil }
         }
         return nil
     }
@@ -60,28 +73,28 @@ final class VideoFeedStore {
             seenTopicIDs.insert(topicID)
             if let item = await item(forTopicID: topicID) { return item }
             // No playable video in the first post after all (the upload could
-            // have been removed since the join ran); try the next id.
+            // have been removed since); try the next id.
         }
         return nil
     }
 
-    private func refill(excluding excluded: Set<Int>) async {
+    /// False when the stream had nothing more to give.
+    private func refill() async -> Bool {
         if let fetchTask { return await fetchTask.value }
-        let task = Task { [excluded] in await fetchSuggestions(excluding: excluded) }
+        let task = Task { await fetchNext() }
         fetchTask = task
-        await task.value
+        let got = await task.value
         fetchTask = nil
+        return got
     }
 
-    private func fetchSuggestions(excluding excluded: Set<Int>) async {
-        // The plugin can drop one topic server-side; the rest are filtered when
-        // taken. Passing the video on screen is the useful one.
-        let response = try? await client.videoSuggestions(excludingTopicID: excluded.first)
-        let ids = (response?.topics ?? [])
-            .map(\.id)
-            .filter { !seenTopicIDs.contains($0) && !excluded.contains($0) }
-        guard !ids.isEmpty else { return }
-        queue.append(contentsOf: ids.filter { !queue.contains($0) })
+    private func fetchNext() async -> Bool {
+        guard let response = try? await client.videoSuggestions(afterTopicID: cursor) else { return false }
+        let ids = (response.topics ?? []).map(\.id)
+        guard let last = ids.last else { return false }
+        cursor = last
+        queue.append(contentsOf: ids.filter { !seenTopicIDs.contains($0) && !queue.contains($0) })
+        return true
     }
 
     /// Turns a suggested topic into something the player can show: the video out
