@@ -2174,7 +2174,7 @@ struct PostVideoPager: View {
 
         var excluded = Set(recommendations.map(\.post.id))
         if let topicID { excluded.insert(topicID) }
-        guard let item = await VideoFeedStore.shared.next(excluding: excluded) else { return }
+        guard let item = await VideoFeedStore.shared.next(after: topicID, excluding: excluded) else { return }
         recommendations.append(item)
         if let node = await NodeCatalog.shared.node(slug: item.post.node) {
             recommendedNodes[item.post.id] = node

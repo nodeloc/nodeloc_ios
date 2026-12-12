@@ -26,6 +26,6 @@ nonisolated enum NodelocFeatures {
     static let postSource = false
     /// Who reacted to a post, by face.
     static let reactionUsers = false
-    /// The random video feed.
-    static let videoSuggestions = false
+    /// The video stream behind the player's swipe up (`/api/v1/topics/{id}/next-videos`).
+    static let videoSuggestions = true
 }

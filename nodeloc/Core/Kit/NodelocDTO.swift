@@ -1074,6 +1074,17 @@ nonisolated struct NLTags: Codable, Sendable {
     let tags: [Tag]
 }
 
+/// `GET /api/v1/videos/feed` and `/topics/{id}/next-videos`: only what the
+/// swipe queue reads; each item also carries the topic-list fields and the
+/// video, which the queue gets from the topic itself.
+nonisolated struct NLVideoList: Codable, Sendable {
+    struct Item: Codable, Sendable {
+        let id: Int
+        let title: String?
+    }
+    let videos: [Item]
+}
+
 nonisolated struct NLEmojis: Codable, Sendable {
     struct Pack: Codable, Sendable {
         struct Emoji: Codable, Sendable {
