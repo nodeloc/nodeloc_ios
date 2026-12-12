@@ -691,6 +691,7 @@ struct PostImageView: View {
 
     private var resolvedURL: URL? { PostInlineRenderer.resolvedLink(image.src) }
     private var isGIF: Bool { resolvedURL?.pathExtension.lowercased() == "gif" }
+    private var isSVG: Bool { resolvedURL?.isSVG == true }
 
     /// Anything at or below this drawn width is a sticker or an inline badge
     /// rather than a picture, and gets none of the frame chrome — which is also
@@ -731,13 +732,20 @@ struct PostImageView: View {
     /// A reply's picture: a square crop; the viewer shows it whole.
     private var thumbnail: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        return CachedRemoteImage(url: resolvedURL) { loaded in
-            loaded.resizable().scaledToFill()
-        } placeholder: {
-            Theme.hover.overlay {
-                Image(systemName: "photo")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.textFaint)
+        let placeholder = Theme.hover.overlay {
+            Image(systemName: "photo")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.textFaint)
+        }
+        return Group {
+            if isSVG, let url = resolvedURL {
+                RemoteSVGImage(url: url, fill: true) { placeholder }
+            } else {
+                CachedRemoteImage(url: resolvedURL) { loaded in
+                    loaded.resizable().scaledToFill()
+                } placeholder: {
+                    placeholder
+                }
             }
         }
         .frame(width: Self.thumbnailSide, height: Self.thumbnailSide)
@@ -767,6 +775,18 @@ struct PostImageView: View {
             if isGIF, let url = resolvedURL {
                 // GIFs must animate — CachedRemoteImage decodes a single frame.
                 AnimatedGIFView(url: url)
+            } else if isSVG, let url = resolvedURL {
+                RemoteSVGImage(url: url) {
+                    Theme.hover.overlay {
+                        Image(systemName: "photo")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(Theme.textFaint)
+                    }
+                }
+                // A web view has no size of its own. The server writes the
+                // dimensions of its SVGs into the post; a square is the guess
+                // for an outside one that has none.
+                .aspectRatio(image.aspectRatio ?? 1, contentMode: .fit)
             } else {
                 CachedRemoteImage(url: resolvedURL) { loaded in
                     loaded
@@ -2887,6 +2907,7 @@ struct PostImageViewer: View {
                 ForEach(Array(images.enumerated()), id: \.offset) { index, image in
                     ZoomableImage(
                         urlString: image.fullSizeURLString,
+                        aspectRatio: image.aspectRatio,
                         onToggleChrome: {
                             withAnimation(.quick) { isChromeVisible.toggle() }
                         },
@@ -3136,23 +3157,39 @@ private final class ZoomScrollView: UIScrollView {
 /// A remote image in a `ZoomableContainer`.
 private struct ZoomableImage: View {
     let urlString: String
+    /// From the post's HTML. A web view has no size of its own, and the
+    /// container measures its pan limits from the content's fitted frame.
+    var aspectRatio: CGFloat?
     var onToggleChrome: (() -> Void)?
     var onZoomChanged: ((Bool) -> Void)?
 
+    private var url: URL? { PostInlineRenderer.resolvedLink(urlString) }
+
     var body: some View {
         ZoomableContainer(onToggleChrome: onToggleChrome, onZoomChanged: onZoomChanged) {
-            // Full resolution: this zooms to 6x, so a screen-sized decode would
-            // go soft the moment it is magnified.
-            CachedRemoteImage(
-                url: PostInlineRenderer.resolvedLink(urlString),
-                maxPointSize: CachedRemoteImage<EmptyView, EmptyView>.fullResolution
-            ) { image in
-                image
-                    .resizable()
-                    .scaledToFit()
-            } placeholder: {
-                ProgressView().tint(.white)
+            if let url, url.isSVG {
+                RemoteSVGImage(url: url) {
+                    ProgressView().tint(.white)
+                }
+                .aspectRatio(aspectRatio ?? 1, contentMode: .fit)
+            } else {
+                raster
             }
+        }
+    }
+
+    private var raster: some View {
+        // Full resolution: this zooms to 6x, so a screen-sized decode would
+        // go soft the moment it is magnified.
+        CachedRemoteImage(
+            url: url,
+            maxPointSize: CachedRemoteImage<EmptyView, EmptyView>.fullResolution
+        ) { image in
+            image
+                .resizable()
+                .scaledToFit()
+        } placeholder: {
+            ProgressView().tint(.white)
         }
     }
 }
