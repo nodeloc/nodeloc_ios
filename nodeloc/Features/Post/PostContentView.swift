@@ -2077,6 +2077,16 @@ struct PostVideoPager: View {
         return recommendations.indices.contains(offset) ? recommendations[offset].video : nil
     }
 
+    /// The topic a page's viewing is reported against: the host topic for the
+    /// clip the pager opened on, a recommendation's own topic for the rest. The
+    /// post's other videos are not any topic's clip as far as the server is
+    /// concerned, so they report nothing.
+    private func watchTopicID(at index: Int) -> Int? {
+        if index == 0, !videos.isEmpty { return topicID }
+        let offset = index - videos.count
+        return recommendations.indices.contains(offset) ? recommendations[offset].post.id : nil
+    }
+
     /// The recommendation showing, if the reader has swiped past the post's own
     /// videos.
     private var currentRecommendation: VideoFeedStore.Item? {
@@ -2201,6 +2211,7 @@ struct PostVideoPager: View {
                         if let video = video(at: index) {
                             FullScreenVideoPage(
                                 video: video,
+                                watchTopicID: watchTopicID(at: index),
                                 isActive: selection == index && !isCovered,
                                 isChromeVisible: $isChromeVisible,
                                 transport: transport
@@ -2609,6 +2620,8 @@ private struct PostVideoActionBar: View {
 /// away stops the audio.
 private struct FullScreenVideoPage: View {
     let video: PostVideo
+    /// The topic this clip's viewing is reported against; nil reports nothing.
+    let watchTopicID: Int?
     let isActive: Bool
     /// Owned by the pager so every control hides and shows together.
     @Binding var isChromeVisible: Bool
@@ -2631,6 +2644,10 @@ private struct FullScreenVideoPage: View {
     @State private var isPlaybackAllowed: Bool?
     @State private var bufferObservation: NSKeyValueObservation?
     @State private var isBuffering = false
+    /// How long this page's clip has really run, and how much of that the
+    /// server has been told.
+    @State private var watch = VideoWatchMeter()
+    @State private var reportedWatch: TimeInterval = 0
     @Environment(VideoMuteState.self) private var mute
 
     var body: some View {
@@ -2669,9 +2686,29 @@ private struct FullScreenVideoPage: View {
                 takeOverTransport()
             } else {
                 player?.pause()
+                reportWatch()
             }
         }
         .onChange(of: mute.isMuted) { _, muted in player?.isMuted = muted }
+    }
+
+    /// Tells the server how much of this clip was played, when the reader
+    /// swipes off it or closes the pager: what plays next leans on what gets
+    /// watched through and away from what is swiped past at once. A page come
+    /// back to keeps counting, and reports again only if more was played.
+    private func reportWatch() {
+        guard let watchTopicID, watch.played > reportedWatch else { return }
+        reportedWatch = watch.played
+        let played = watch.played
+        let length = transportDuration
+        Task { try? await DiscourseClient().reportVideoWatch(topicID: watchTopicID, watched: played, duration: length) }
+    }
+
+    /// The clip's length if the player has worked it out, else zero: the
+    /// server knows the length of anything it transcoded.
+    private var transportDuration: TimeInterval {
+        let total = player?.currentItem?.duration.seconds ?? 0
+        return total.isFinite && total > 0 ? total : 0
     }
 
     private func prepare() async {
@@ -2702,6 +2739,7 @@ private struct FullScreenVideoPage: View {
             queue: .main
         ) { time in
             Task { @MainActor in
+                watch.tick(at: ProcessInfo.processInfo.systemUptime, playing: isPlaybackAllowed == true && player.timeControlStatus == .playing)
                 // Only the visible page drives the shared transport row — and
                 // read that from state, not from the `isActive` this closure
                 // captured. A page prepared as a neighbour captured `false`, so
@@ -2762,6 +2800,7 @@ private struct FullScreenVideoPage: View {
     }
 
     private func teardown() {
+        reportWatch()
         if let timeObserver { player?.removeTimeObserver(timeObserver) }
         timeObserver = nil
         bufferObservation?.invalidate()

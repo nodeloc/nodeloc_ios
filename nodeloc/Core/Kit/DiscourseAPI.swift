@@ -2614,17 +2614,33 @@ struct DiscourseClient {
         ])
     }
 
-    /// Clips to swipe to after `afterTopicID`, from the backend's video stream
-    /// (docs/specs/mobile-api.md 「视频流」): newest first, continuing from the
-    /// clip on screen. Past the oldest it starts over at the newest and never
-    /// repeats the clip it was asked about, so it only comes back empty when
-    /// the site has no other clip. Uploads only: an embed needs a web page, and
-    /// this player is native. With no topic, the stream from the top.
-    func videoSuggestions(afterTopicID: Int? = nil) async throws -> VideoSuggestionsResponse {
-        let query = [URLQueryItem(name: "provider", value: "upload"), URLQueryItem(name: "limit", value: "12")]
+    /// Clips to swipe to after `afterTopicID` (docs/specs/mobile-api.md
+    /// 「视频流」, docs/specs/feed.md 「视频推荐」). The server picks them for
+    /// this viewer: weighted towards what they watch, with places kept for
+    /// what lies outside it. `seen` is what this session has already shown,
+    /// oldest first; the server leaves those out, and reads the tail of it to
+    /// keep one node or one author from following itself. It falls back on
+    /// `seen` only when nothing else is left, so an answer with nothing new in
+    /// it means the site has run out. Uploads only: an embed needs a web page,
+    /// and this player is native. With no topic, the newest clips in posting
+    /// order.
+    func videoSuggestions(afterTopicID: Int? = nil, seen: [Int] = []) async throws -> VideoSuggestionsResponse {
+        var query = [URLQueryItem(name: "provider", value: "upload"), URLQueryItem(name: "limit", value: "12")]
+        if afterTopicID != nil { query += VideoSeen.query(seen) }
         let path = afterTopicID.map { "api/v1/topics/\($0)/next-videos" } ?? "api/v1/videos/feed"
         let list: NLVideoList = try await get(path, query: query)
         return try Self.shaped(["topics": list.videos.map { ["id": $0.id, "title": $0.title ?? ""] as [String: Any] }])
+    }
+
+    /// Tells the server how much of a topic's clip was really played, which is
+    /// what its picture of the viewer's taste and the order of the next clips
+    /// are built from (docs/specs/feed.md 「视频观看记录」). Leaving within the
+    /// first seconds counts against that kind of clip, so this is for the
+    /// swipe feed, where leaving is a choice about the clip. Signed-out viewers
+    /// are not recorded.
+    func reportVideoWatch(topicID: Int, watched: TimeInterval, duration: TimeInterval) async throws {
+        guard auth.isAuthenticated else { return }
+        try await send("POST", "api/v1/videos/watch", json: ["topic_id": topicID, "watched": watched, "duration": duration])
     }
 
     /// Site emoji, grouped by pack. Standard emoji are typed as characters.
