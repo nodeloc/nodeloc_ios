@@ -7,14 +7,16 @@
 
 import Foundation
 
-/// The site's video stream, for the player to page into.
+/// What plays next, for the player to page into.
 ///
 /// Source is the backend's `/api/v1/topics/{id}/next-videos` (docs/specs/
 /// mobile-api.md 「视频流」): topics whose opening post has an uploaded video,
-/// newest first. The walk starts at the clip the pager opened on, and each
-/// refill asks for what comes after the last topic it was given, so swiping
-/// keeps going down the stream rather than circling one batch. Past the
-/// oldest clip the server starts again from the newest.
+/// picked for this viewer — mostly what they tend to watch, with places kept
+/// for what they do not. Every refill tells the server what this walk has
+/// shown so far, in order, and asks what follows the last of them. That keeps
+/// a batch from repeating the one before, and it is how the server knows what
+/// the viewer has just had three of. Once it has nothing new it answers from
+/// what was already shown, and the walk ends there instead of going round.
 ///
 /// It returns topic metadata only, so each pick costs a second request for the
 /// topic itself. That is also what supplies the chrome — author, likes, reply
@@ -31,17 +33,15 @@ final class VideoFeedStore {
     }
 
     private let client = DiscourseClient()
-    /// Topic ids from the stream not yet turned into items.
+    /// Topic ids from the server not yet turned into items.
     private var queue: [Int] = []
-    /// Already handed out (or found to hold no playable video) in this walk,
-    /// so a stream that has wrapped round does not repeat a clip.
-    private var seenTopicIDs: Set<Int> = []
+    /// Every topic this walk has been given, in the order it plays them,
+    /// starting with the one it opened on.
+    private var shown: [Int] = []
     /// The topic the current walk started from. A pager opened on another one
     /// starts a new walk.
     private var anchor: Int?
     private var walking = false
-    /// Where the next refill continues the stream from.
-    private var cursor: Int?
     /// Shared so two swipes in a row await one request rather than racing.
     private var fetchTask: Task<Bool, Never>?
 
@@ -53,12 +53,11 @@ final class VideoFeedStore {
         if !walking || start != anchor {
             walking = true
             anchor = start
-            cursor = start
             queue = []
-            seenTopicIDs = []
+            shown = start.map { [$0] } ?? []
         }
-        // Bounded: a batch can be all clips already shown, or topics whose
-        // video has gone, and the stream is not asked forever.
+        // Bounded: a batch can be nothing but topics whose video has gone, and
+        // the server is not asked forever.
         for _ in 0..<3 {
             if let item = await takeNext(excluding: excluded) { return item }
             guard await refill() else { return nil }
@@ -69,8 +68,7 @@ final class VideoFeedStore {
     private func takeNext(excluding excluded: Set<Int>) async -> Item? {
         while !queue.isEmpty {
             let topicID = queue.removeFirst()
-            guard !excluded.contains(topicID), !seenTopicIDs.contains(topicID) else { continue }
-            seenTopicIDs.insert(topicID)
+            guard !excluded.contains(topicID) else { continue }
             if let item = await item(forTopicID: topicID) { return item }
             // No playable video in the first post after all (the upload could
             // have been removed since); try the next id.
@@ -78,7 +76,7 @@ final class VideoFeedStore {
         return nil
     }
 
-    /// False when the stream had nothing more to give.
+    /// False when the server had nothing new to give.
     private func refill() async -> Bool {
         if let fetchTask { return await fetchTask.value }
         let task = Task { await fetchNext() }
@@ -89,11 +87,14 @@ final class VideoFeedStore {
     }
 
     private func fetchNext() async -> Bool {
-        guard let response = try? await client.videoSuggestions(afterTopicID: cursor) else { return false }
-        let ids = (response.topics ?? []).map(\.id)
-        guard let last = ids.last else { return false }
-        cursor = last
-        queue.append(contentsOf: ids.filter { !seenTopicIDs.contains($0) && !queue.contains($0) })
+        guard let response = try? await client.videoSuggestions(afterTopicID: shown.last, seen: Array(shown.dropLast())) else { return false }
+        var fresh: [Int] = []
+        for id in (response.topics ?? []).map(\.id) where !shown.contains(id) && !fresh.contains(id) {
+            fresh.append(id)
+        }
+        guard !fresh.isEmpty else { return false }
+        shown.append(contentsOf: fresh)
+        queue.append(contentsOf: fresh)
         return true
     }
 

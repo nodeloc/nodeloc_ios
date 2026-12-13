@@ -28,4 +28,36 @@ final class VideoStreamTests: XCTestCase {
         ])
         XCTAssertEqual(response.topics?.map(\.id), [121810, 121738])
     }
+
+    func testSeenGoesToTheServerOldestFirst() {
+        XCTAssertTrue(VideoSeen.query([]).isEmpty)
+        XCTAssertEqual(VideoSeen.query([7, 3, 9]), [URLQueryItem(name: "seen", value: "7,3,9")])
+        // The server reads the end of a long list, so that is the part sent.
+        let long = VideoSeen.query(Array(1...100)).first?.value?.split(separator: ",") ?? []
+        XCTAssertEqual(long.count, 60)
+        XCTAssertEqual(long.first, "41")
+        XCTAssertEqual(long.last, "100")
+    }
+
+    func testWatchMeterCountsOnlyUninterruptedPlayback() {
+        var meter = VideoWatchMeter()
+        // Waiting for the first frame.
+        meter.tick(at: 10.0, playing: false)
+        meter.tick(at: 10.2, playing: false)
+        XCTAssertEqual(meter.played, 0)
+        // Half a second of playback: the first tick only starts the clock.
+        meter.tick(at: 10.4, playing: true)
+        meter.tick(at: 10.6, playing: true)
+        meter.tick(at: 10.9, playing: true)
+        XCTAssertEqual(meter.played, 0.5, accuracy: 0.001)
+        // Paused: the observer goes quiet, and the tick that ends the silence
+        // is not ten seconds of watching.
+        meter.tick(at: 20.9, playing: true)
+        meter.tick(at: 21.1, playing: true)
+        XCTAssertEqual(meter.played, 0.7, accuracy: 0.001)
+        // A tick while paused stops the clock until playback resumes.
+        meter.tick(at: 21.3, playing: false)
+        meter.tick(at: 21.5, playing: true)
+        XCTAssertEqual(meter.played, 0.7, accuracy: 0.001)
+    }
 }
