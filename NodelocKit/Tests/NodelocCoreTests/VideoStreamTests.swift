@@ -21,6 +21,22 @@ final class VideoStreamTests: XCTestCase {
         XCTAssertNil(page.videos.last?.title)
     }
 
+    func testStreamCarriesThePosterWhenThereIsOne() throws {
+        let json = """
+        {"videos":[
+          {"id":1,"video":{"provider":"upload","poster_url":"https://x/video/aa/poster.jpg","width":720}},
+          {"id":2,"video":{"provider":"upload","poster_url":null}},
+          {"id":3}
+        ]}
+        """
+        let page = try NodelocJSON.decode(NLVideoList.self, from: Data(json.utf8))
+        XCTAssertEqual(page.videos.map { $0.video?.posterUrl }, ["https://x/video/aa/poster.jpg", nil, nil])
+        let shaped: VideoSuggestionsResponse = try DiscourseClient.shaped([
+            "topics": [["id": 1, "title": "", "image_url": "https://x/video/aa/poster.jpg"]],
+        ])
+        XCTAssertEqual(shaped.topics?.first?.imageUrl, "https://x/video/aa/poster.jpg")
+    }
+
     @MainActor
     func testStreamShapesIntoSuggestions() throws {
         let response: VideoSuggestionsResponse = try DiscourseClient.shaped([

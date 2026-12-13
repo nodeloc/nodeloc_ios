@@ -2629,7 +2629,12 @@ struct DiscourseClient {
         if afterTopicID != nil { query += VideoSeen.query(seen) }
         let path = afterTopicID.map { "api/v1/topics/\($0)/next-videos" } ?? "api/v1/videos/feed"
         let list: NLVideoList = try await get(path, query: query)
-        return try Self.shaped(["topics": list.videos.map { ["id": $0.id, "title": $0.title ?? ""] as [String: Any] }])
+        return try Self.shaped(["topics": list.videos.map { item -> [String: Any] in
+            var topic: [String: Any] = ["id": item.id, "title": item.title ?? ""]
+            // The clip's poster, for the player to show while it starts.
+            if let poster = item.video?.posterUrl { topic["image_url"] = poster }
+            return topic
+        }])
     }
 
     /// Tells the server how much of a topic's clip was really played, which is

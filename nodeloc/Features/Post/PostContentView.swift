@@ -1875,11 +1875,22 @@ struct InlineVideoSurface: UIViewRepresentable {
     /// frame for us. That centring matters: the representable has no intrinsic
     /// size, so a SwiftUI `.aspectRatio` on it has nothing to measure.
     var gravity: AVLayerVideoGravity = .resizeAspectFill
+    /// Told (on the main actor) once the layer has a frame to show, and again
+    /// with false if it loses it, so a cover can stand in until then.
+    var onReadyForDisplay: ((Bool) -> Void)? = nil
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.playerLayer.player = player
         view.playerLayer.videoGravity = gravity
+        if let onReadyForDisplay {
+            context.coordinator.observation = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
+                let ready = layer.isReadyForDisplay
+                Task { @MainActor in onReadyForDisplay(ready) }
+            }
+        }
         // A UIView takes touches by default and would win hit-testing against
         // the SwiftUI tap gesture behind it, so tapping the video did nothing.
         view.isUserInteractionEnabled = false
@@ -1889,6 +1900,15 @@ struct InlineVideoSurface: UIViewRepresentable {
     func updateUIView(_ view: PlayerLayerView, context: Context) {
         if view.playerLayer.player !== player { view.playerLayer.player = player }
         if view.playerLayer.videoGravity != gravity { view.playerLayer.videoGravity = gravity }
+    }
+
+    static func dismantleUIView(_ view: PlayerLayerView, coordinator: Coordinator) {
+        coordinator.observation?.invalidate()
+        coordinator.observation = nil
+    }
+
+    final class Coordinator {
+        var observation: NSKeyValueObservation?
     }
 
     final class PlayerLayerView: UIView {
@@ -1978,6 +1998,10 @@ struct PostVideoPager: View {
     let onClose: () -> Void
 
     @State private var selection: Int
+    /// The page the scroll view rests on; `selection` follows it.
+    @State private var scrolledPage: Int?
+    /// How far the first page is pulled down past the top, for pull to close.
+    @State private var pullDown: CGFloat = 0
     /// Tapping the video hides every control, so nothing covers the frame.
     @State private var isChromeVisible = true
     @State private var transport = VideoTransportState()
@@ -2024,6 +2048,7 @@ struct PostVideoPager: View {
         self.author = author
         self.onClose = onClose
         _selection = State(initialValue: startingAt)
+        _scrolledPage = State(initialValue: startingAt)
     }
 
     var body: some View {
@@ -2175,40 +2200,48 @@ struct PostVideoPager: View {
         }
     }
 
-    /// Keeps exactly one unseen page below the reader, which is what makes the
-    /// upward swipe feel endless rather than loading on demand.
+    /// Keeps `pagesAhead` unseen pages below the reader, which is what makes
+    /// the upward swipe feel endless rather than loading on demand. Two, as
+    /// short-video apps do: the next page is already built (its player
+    /// buffering, its cover drawn) by the time the reader swipes to it, and
+    /// the one after has its cover and stream looked up.
     private func topUpRecommendations() async {
-        guard selection >= pageCount - 1, !isLoadingRecommendation else { return }
+        guard !isLoadingRecommendation else { return }
         isLoadingRecommendation = true
         defer { isLoadingRecommendation = false }
 
-        var excluded = Set(recommendations.map(\.post.id))
-        if let topicID { excluded.insert(topicID) }
-        guard let item = await VideoFeedStore.shared.next(after: topicID, excluding: excluded) else { return }
-        recommendations.append(item)
-        if let node = await NodeCatalog.shared.node(slug: item.post.node) {
-            recommendedNodes[item.post.id] = node
+        while selection >= pageCount - Self.pagesAhead {
+            var excluded = Set(recommendations.map(\.post.id))
+            if let topicID { excluded.insert(topicID) }
+            guard let item = await VideoFeedStore.shared.next(after: topicID, excluding: excluded) else { return }
+            recommendations.append(item)
+            if let node = await NodeCatalog.shared.node(slug: item.post.node) {
+                recommendedNodes[item.post.id] = node
+            }
         }
     }
 
+    private static let pagesAhead = 2
 
-    /// `.page` on a rotated TabView is the standard way to get vertical paging:
-    /// rotate the container, counter-rotate each page. The frame is swapped to
-    /// match, measured from the container rather than `UIScreen.main` — that's
-    /// deprecated in iOS 26 and wrong under iPad multitasking anyway.
+
+    /// A vertical paging scroll view, one screen per page.
     ///
-    /// The sign matters and was wrong. A pager lays page 1 to the local right of
-    /// page 0; rotating the container **-90°** turns that "right" into screen
-    /// *up*, so the next video sat above and only a downward swipe reached it —
-    /// backwards from every short-video app, and the reason an upward swipe
-    /// looked like it produced nothing. At **+90°** the next page is below,
-    /// where swiping up belongs.
+    /// This used to be a `.page` TabView rotated 90° (and each page rotated
+    /// back), the old way to get vertical paging. Pages are appended to it as
+    /// recommendations arrive, and an append landing while a swipe settled
+    /// could leave it resting part-way between two pages, off centre with
+    /// the next video showing, until something else made it lay out again.
+    /// A scroll view with `.paging` has no such state to lose.
+    ///
+    /// Only the page on screen and its two neighbours are real pages, so the
+    /// next clip is already prepared when the swipe lands and a long session
+    /// doesn't hold a player per page; the rest are black stand-ins.
     private var pages: some View {
-        GeometryReader { proxy in
-            TabView(selection: $selection) {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
                 ForEach(0..<pageCount, id: \.self) { index in
                     Group {
-                        if let video = video(at: index) {
+                        if abs(index - selection) <= 1, let video = video(at: index) {
                             FullScreenVideoPage(
                                 video: video,
                                 watchTopicID: watchTopicID(at: index),
@@ -2216,38 +2249,37 @@ struct PostVideoPager: View {
                                 isChromeVisible: $isChromeVisible,
                                 transport: transport
                             )
+                        } else {
+                            Color.black
                         }
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .rotationEffect(.degrees(-90))
-                    .tag(index)
+                    .containerRelativeFrame([.horizontal, .vertical])
+                    // Nothing on a page may draw into its neighbours.
+                    .clipped()
+                    .id(index)
                 }
             }
-            .frame(width: proxy.size.height, height: proxy.size.width)
-            .rotationEffect(.degrees(90))
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            .scrollTargetLayout()
         }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $scrolledPage)
+        .scrollIndicators(.hidden)
         .ignoresSafeArea()
-        // Outside the rotation, so the translation is in screen coordinates.
-        .simultaneousGesture(closeDragGesture)
-    }
-
-    /// Pulling down on the first page closes the player.
-    ///
-    /// Only on the first page: everywhere else a downward drag is the pager's
-    /// own "previous video", and stealing it would make the feed one-way. The
-    /// gesture is simultaneous rather than high-priority so the TabView keeps
-    /// its paging on every other page.
-    private var closeDragGesture: some Gesture {
-        DragGesture(minimumDistance: 20)
-            .onEnded { value in
-                guard selection == 0 else { return }
-                let pulledDown = value.translation.height > 110 || value.velocity.height > 800
-                let mostlyVertical = value.translation.height > abs(value.translation.width) * 1.2
-                guard pulledDown, mostlyVertical else { return }
-                onClose()
-            }
+        .background(Color.black)
+        .onChange(of: scrolledPage) { _, page in
+            if let page, page != selection { selection = page }
+        }
+        // Pulling down on the first page closes the player: the overscroll
+        // above it, measured while the finger is down.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, offset in
+            pullDown = max(0, -offset)
+        }
+        .onScrollPhaseChange { oldPhase, newPhase in
+            guard oldPhase == .interacting, newPhase != .interacting else { return }
+            if selection == 0, pullDown > 90 { onClose() }
+        }
     }
 }
 
@@ -2644,6 +2676,11 @@ private struct FullScreenVideoPage: View {
     @State private var isPlaybackAllowed: Bool?
     @State private var bufferObservation: NSKeyValueObservation?
     @State private var isBuffering = false
+    /// Whether the player layer has drawn the clip's first frame; until then
+    /// the cover stands in for it.
+    @State private var hasFirstFrame = false
+    /// The transcoder's cover, for a clip whose HTML names none.
+    @State private var fallbackPoster: URL?
     /// How long this page's clip has really run, and how much of that the
     /// server has been told.
     @State private var watch = VideoWatchMeter()
@@ -2654,13 +2691,30 @@ private struct FullScreenVideoPage: View {
         ZStack {
             Color.black
 
+            // The clip's cover until its first frame is on screen, as
+            // short-video apps do: a swipe lands on a picture, not on black.
+            if !hasFirstFrame, let posterURL {
+                CachedRemoteImage(url: posterURL, maxPointSize: VideoPoster.maxPointSize) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    Color.black
+                }
+                // Not `ignoresSafeArea`: inside the rotated pager that grew
+                // the cover past its page, into the reader's view of the
+                // next page, and pushed the picture off centre.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity)
+            }
+
             if let player {
                 // Fills the page and lets `.resizeAspect` on the player layer
                 // do the letterboxing. A SwiftUI `.aspectRatio(contentMode:
                 // .fit)` here would collapse the view — a `UIViewRepresentable`
                 // has no intrinsic size, so there is no ratio to fit — and the
                 // bottom alignment then dropped the video into the lower half.
-                InlineVideoSurface(player: player, gravity: .resizeAspect)
+                InlineVideoSurface(player: player, gravity: .resizeAspect) { ready in
+                    hasFirstFrame = ready
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
             }
@@ -2671,6 +2725,9 @@ private struct FullScreenVideoPage: View {
                 VideoLoadingIndicator(size: 26)
             }
         }
+        // The cover's fade only: an animated transaction reaching the pager
+        // while it settles could move its pages.
+        .animation(.easeOut(duration: 0.15), value: hasFirstFrame)
         .contentShape(Rectangle())
         .onTapGesture {
             withAnimation(.quick) { isChromeVisible.toggle() }
@@ -2715,6 +2772,11 @@ private struct FullScreenVideoPage: View {
         guard player == nil else { return }
         // Seeded before the await, so an `onChange` landing mid-lookup wins.
         if isPlaybackAllowed == nil { isPlaybackAllowed = isActive }
+        // A post's video often has no cover in its HTML; the transcoder's
+        // comes from the same lookup the stream needs, so it costs nothing.
+        if video.posterSrc == nil, let upload = PostInlineRenderer.resolvedLink(video.src) {
+            fallbackPoster = await AnyVideoResolver.shared.posterURL(forUpload: upload)
+        }
         guard let url = await AnyVideoResolver.shared.playableURL(for: video) else { return }
         let player = AVPlayer(url: url)
         player.isMuted = mute.isMuted
@@ -2799,6 +2861,10 @@ private struct FullScreenVideoPage: View {
         return player == nil || isBuffering
     }
 
+    private var posterURL: URL? {
+        video.posterSrc.flatMap { PostInlineRenderer.resolvedLink($0) } ?? fallbackPoster
+    }
+
     private func teardown() {
         reportWatch()
         if let timeObserver { player?.removeTimeObserver(timeObserver) }
@@ -2811,6 +2877,9 @@ private struct FullScreenVideoPage: View {
         endObserver = nil
         player?.pause()
         player = nil
+        // The surface goes with the player; the cover stands in again if the
+        // page comes back.
+        hasFirstFrame = false
     }
 }
 
@@ -2833,16 +2902,24 @@ private struct VideoTransportBar: View {
             .accessibilityLabel(transport.isPlaying ? AppString("暂停") : AppString("播放"))
 
             GeometryReader { proxy in
+                // A thin track with the knob riding on it. Track and fill
+                // used to be as tall as the knob, so the knob merged into
+                // the fill's rounded end and made an odd blob near the start.
+                let knob: CGFloat = 11
+                let played = proxy.size.width * transport.progress
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.25))
+                        .frame(height: 3)
                     Capsule()
                         .fill(.white)
-                        .frame(width: proxy.size.width * transport.progress)
+                        .frame(width: played, height: 3)
                     Circle()
                         .fill(.white)
-                        .frame(width: 11, height: 11)
-                        .offset(x: proxy.size.width * transport.progress - 5.5)
+                        .frame(width: knob, height: knob)
+                        // Kept inside the track at both ends.
+                        .offset(x: min(max(played - knob / 2, 0), max(proxy.size.width - knob, 0)))
                 }
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle().inset(by: -12))
                 .gesture(
                     DragGesture(minimumDistance: 0)
