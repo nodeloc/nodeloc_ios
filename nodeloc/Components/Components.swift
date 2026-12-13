@@ -721,12 +721,13 @@ struct StyledTitleText: View {
             endPoint: .trailing
         )
         .scaleEffect(x: 0.6, anchor: .leading)
-        .offset(x: phase * 140)
-        .onAppear {
-            withAnimation(.linear(duration: style.effect.animationDuration).repeatForever(autoreverses: false)) {
-                phase = 1.6
-            }
+        // Scoped, not `withAnimation`: an endless transaction would carry
+        // whatever else changed in the same update along with it (see
+        // `SkeletonPulse`).
+        .animation(.linear(duration: style.effect.animationDuration).repeatForever(autoreverses: false)) {
+            $0.offset(x: phase * 140)
         }
+        .onAppear { phase = 1.6 }
     }
 
     private var shouldAnimate: Bool {
@@ -1454,13 +1455,15 @@ private struct SkeletonPulse: ViewModifier {
     @State private var dimmed = false
 
     func body(content: Content) -> some View {
+        // The endless animation is scoped to the opacity. A `withAnimation`
+        // in `onAppear` puts every change of that update in the repeating
+        // transaction, and on iOS 18 that took the home page's layout with
+        // it: the tab strip and the list bobbed up and down for good.
         content
-            .opacity(dimmed ? 0.55 : 1)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                    dimmed = true
-                }
+            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                $0.opacity(dimmed ? 0.55 : 1)
             }
+            .onAppear { dimmed = true }
     }
 }
 

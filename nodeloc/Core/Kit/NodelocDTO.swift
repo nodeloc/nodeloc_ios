@@ -1075,12 +1075,17 @@ nonisolated struct NLTags: Codable, Sendable {
 }
 
 /// `GET /api/v1/videos/feed` and `/topics/{id}/next-videos`: only what the
-/// swipe queue reads; each item also carries the topic-list fields and the
-/// video, which the queue gets from the topic itself.
+/// swipe queue reads; each item also carries the topic-list fields, which the
+/// queue gets from the topic itself. The poster is read here so the player
+/// can fetch it before the reader swipes to the clip.
 nonisolated struct NLVideoList: Codable, Sendable {
     struct Item: Codable, Sendable {
         let id: Int
         let title: String?
+        let video: Video?
+    }
+    struct Video: Codable, Sendable {
+        let posterUrl: String?
     }
     let videos: [Item]
 }

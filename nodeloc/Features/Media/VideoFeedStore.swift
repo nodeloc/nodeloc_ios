@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UIKit
 
 /// What plays next, for the player to page into.
 ///
@@ -42,8 +43,14 @@ final class VideoFeedStore {
     /// starts a new walk.
     private var anchor: Int?
     private var walking = false
+    /// Each topic's poster, as the server listed it, for the pager to draw
+    /// while the clip starts.
+    private var posters: [Int: URL] = [:]
     /// Shared so two swipes in a row await one request rather than racing.
     private var fetchTask: Task<Bool, Never>?
+
+    /// How many of a batch's covers are fetched as soon as it arrives.
+    private static let postersAhead = 3
 
     private init() {}
 
@@ -93,6 +100,16 @@ final class VideoFeedStore {
             fresh.append(id)
         }
         guard !fresh.isEmpty else { return false }
+        for topic in response.topics ?? [] where fresh.contains(topic.id) {
+            if let poster = topic.imageUrl.flatMap({ PostInlineRenderer.resolvedLink($0) }) {
+                posters[topic.id] = poster
+            }
+        }
+        // The next few covers, fetched now, so a swipe lands on a picture
+        // rather than black while the stream starts.
+        for id in fresh.prefix(Self.postersAhead) {
+            if let poster = posters[id] { VideoPoster.prefetch(poster) }
+        }
         shown.append(contentsOf: fresh)
         queue.append(contentsOf: fresh)
         return true
@@ -106,7 +123,17 @@ final class VideoFeedStore {
         else { return nil }
 
         let content = await PostHTMLParser.parse(firstPost.cooked)
-        guard let video = content.videos.first else { return nil }
+        guard var video = content.videos.first else { return nil }
+        if video.posterSrc == nil, let poster = posters[topicID] {
+            video.posterSrc = poster.absoluteString
+        }
+        // Warmed before the page exists: the poster, and the stream lookup
+        // the page would otherwise make only once it is on screen.
+        if let poster = video.posterSrc.flatMap({ PostInlineRenderer.resolvedLink($0) }) {
+            VideoPoster.prefetch(poster)
+        }
+        let warm = video
+        Task { _ = await AnyVideoResolver.shared.playableURL(for: warm) }
 
         var node: SidebarNodeSummary?
         if let categoryID = topic.categoryId {
@@ -135,5 +162,23 @@ final class VideoFeedStore {
             videoURL: PostInlineRenderer.resolvedLink(video.src)
         )
         return Item(post: post, video: video)
+    }
+}
+
+/// The cover drawn behind a full-screen clip until its first frame is ready,
+/// as short-video apps do, so a swipe never lands on black.
+enum VideoPoster {
+    /// The decode size the pager draws covers at; prefetches decode to the
+    /// same, so the page finds the picture in memory.
+    static let maxPointSize: CGFloat = 1000
+
+    @MainActor
+    static func prefetch(_ url: URL) {
+        let maxPixel = Int(maxPointSize * UITraitCollection.current.displayScale)
+        guard RemoteImageMemoryCache.shared.image(for: url, atLeast: maxPixel) == nil else { return }
+        Task {
+            guard let image = await RemoteImageDiskCache.shared.image(for: url, maxPixel: maxPixel) else { return }
+            RemoteImageMemoryCache.shared.insert(image, for: url, maxPixel: maxPixel)
+        }
     }
 }
