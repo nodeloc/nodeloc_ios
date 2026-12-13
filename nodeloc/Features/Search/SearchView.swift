@@ -336,12 +336,12 @@ private struct SearchExperience: View {
                 if !store.results.isEmpty {
                     postsHeader
                 }
-                postCards(store.results)
+                postCards(.posts)
             case .nodes:
                 ForEach(store.nodeResults) { nodeRow($0) }
             case .posts:
                 if !store.results.isEmpty { postsHeader }
-                postCards(store.results)
+                postCards(.posts)
             case .users:
                 ForEach(store.userResults) { userRow($0) }
             case .tags:
@@ -355,7 +355,7 @@ private struct SearchExperience: View {
             case .apps:
                 ForEach(store.appResults) { appRow($0) }
             case .media:
-                postCards(store.mediaResults)
+                postCards(.media)
             }
 
             if !store.isSearching && !searchPending && scopedResultsAreEmpty {
@@ -394,14 +394,25 @@ private struct SearchExperience: View {
         .padding(.top, 6)
     }
 
+    /// The topics a search found, 帖子 or 媒体. The server keeps figures on
+    /// which results were seen and which were opened (`store.seen`,
+    /// `store.opened`).
+    ///
+    /// Seen is the card half on screen rather than `onAppear`: the results
+    /// are not a lazy stack, so every card appears as soon as the search
+    /// answers, however far down it is.
     @ViewBuilder
-    private func postCards(_ posts: [Post]) -> some View {
-        ForEach(posts) { post in
+    private func postCards(_ list: SearchStore.TopicResults) -> some View {
+        ForEach(list == .media ? store.mediaResults : store.results) { post in
             PostCard(
                 post: post,
                 postTransitionNamespace: postTransitionNamespace,
-                onOpenAuthor: { target in openProfile(target) }
+                onOpenAuthor: { target in openProfile(target) },
+                onOpen: { store.opened(post, in: list) }
             )
+            .onScrollVisibilityChange(threshold: 0.5) { visible in
+                if visible { store.seen(post, in: list) }
+            }
         }
     }
 

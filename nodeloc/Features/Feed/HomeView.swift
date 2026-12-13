@@ -120,6 +120,10 @@ struct HomeView: View {
                         feedUnavailable
                     } else {
                         ForEach(visiblePosts) { post in
+                            // The server keeps figures on what readers saw
+                            // and opened in each list: a row is seen once it
+                            // comes on screen (`feed.seen`), opened when its
+                            // topic is (`feed.opened`).
                             switch readingMode.homeMode {
                             case .card:
                                 PostCard(
@@ -129,8 +133,10 @@ struct HomeView: View {
                                         withAnimation(.panelSlide) {
                                             selectedProfile = target
                                         }
-                                    }
+                                    },
+                                    onOpen: { feed.opened(post) }
                                 )
+                                .onAppear { feed.seen(post) }
                             case .compact, .expand:
                                 // The node pages' rows, so the two lists match.
                                 NodeTopicRow(
@@ -146,6 +152,7 @@ struct HomeView: View {
                                         )
                                     }
                                 )
+                                .onAppear { feed.seen(post) }
                             }
                         }
 
@@ -331,6 +338,7 @@ struct HomeView: View {
     }
 
     private func openPost(_ post: Post) {
+        feed.opened(post)
         app.openReader(post)
     }
 
@@ -427,7 +435,7 @@ struct HomeView: View {
 
 // MARK: - Sort tabs
 
-/// The home feed's sort tabs (design App-iOS-Feed): 热门 / 最新 / 精华 /
+/// The home feed's sort tabs (design App-iOS-Feed): 推荐 / 热门 / 最新 / 精华 /
 /// 上升中 / 关注 as underlined text, 16pt, 26pt apart, on a 44pt strip with a
 /// hairline under it. Scrolls sideways when a translation runs long.
 struct HomeFeedTabs: View {
@@ -440,21 +448,18 @@ struct HomeFeedTabs: View {
 
     @Namespace private var underline
 
-    /// The web's order (web/pages.go `homeSorts`): 新鲜 sits right after 最新,
-    /// its posting-time twin.
-    static let tabs: [HomeFeed] = [.hot, .latest, .fresh, .top, .rising, .following]
+    /// The web's order (web/pages.go `homeSorts`): 推荐 first — it is what a
+    /// reader who has chosen nothing opens on — and 新鲜 right after 最新, its
+    /// posting-time twin.
+    static let tabs: [HomeFeed] = [.best, .hot, .latest, .fresh, .top, .rising, .following]
 
-    /// The tab a default-homepage choice lands on. 精选 (the personal mix) has
-    /// no tab of its own and starts on 热门.
-    static func tab(for feed: HomeFeed) -> HomeFeed {
-        switch feed {
-        case .best: .hot
-        default: feed
-        }
-    }
+    /// The tab a default-homepage choice lands on: every list has its own.
+    static func tab(for feed: HomeFeed) -> HomeFeed { feed }
 
     static func label(_ feed: HomeFeed) -> String {
         switch feed {
+        // Its own key: 推荐 elsewhere is a node list's "Featured".
+        case .best: AppString(key: "home.feed.forYou", default: "推荐")
         case .hot: AppString("热门")
         case .latest: AppString("最新")
         case .top: AppString("精华")
@@ -468,7 +473,7 @@ struct HomeFeedTabs: View {
     var body: some View {
         // No 列表样式 button here: the style is chosen in 设置 → 偏好 → 默认列表
         // 视图 and from the node page's sort bar, and the strip needs the
-        // room for its six tabs.
+        // room for its seven tabs.
         tabs
         .frame(height: inBar ? 38 : 44)
         .background(inBar ? Color.clear : Theme.bg)
@@ -795,6 +800,8 @@ struct PostCard: View {
     let postTransitionNamespace: Namespace.ID
     /// Opens the author's public profile; nil disables the avatar tap.
     var onOpenAuthor: ((UserProfileTarget) -> Void)? = nil
+    /// Told when the card opens its topic, before the reader is shown.
+    var onOpen: (() -> Void)? = nil
     @State private var selectedMediaIndex = 0
     @State private var showsMoreSheet = false
     /// Media opened straight from the card, without entering the post.
@@ -848,6 +855,7 @@ struct PostCard: View {
     }
 
     private func openPost() {
+        onOpen?()
         app.openReader(post)
     }
 

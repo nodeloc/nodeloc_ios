@@ -85,6 +85,7 @@ final class FeedStore {
         page = 0
         seed = nil
         feed = wantedFeed
+        FeedEventReporter.shared.reloaded(list: feed.eventList, scope: eventScope)
         do {
             async let listCall = client.topicList(feed: feed)
             async let siteCall: SiteResponse? = await SiteResources.shared.siteResponse()
@@ -114,6 +115,24 @@ final class FeedStore {
 
     /// Bumped by every `load()`, so a slower, older response is dropped.
     private var loadGeneration = 0
+
+    // MARK: - What was seen and opened
+
+    /// This store's list among those of the same name, for the server's
+    /// figures on what readers saw and opened (`FeedEventReporter`): the
+    /// drawer's 热门 page is the same list as the home tab's, and a visit to
+    /// one is not a visit to the other.
+    @ObservationIgnored private let eventScope = FeedEventReporter.newScope()
+
+    /// The row came on screen.
+    func seen(_ post: Post) {
+        FeedEventReporter.shared.seen(post, in: visiblePosts, list: feed.eventList, scope: eventScope)
+    }
+
+    /// The reader opened the row's topic.
+    func opened(_ post: Post) {
+        FeedEventReporter.shared.opened(post, in: visiblePosts, list: feed.eventList)
+    }
 
     /// Appends the next page. Safe to call repeatedly — no-op while a page is
     /// in flight or when there's nothing more.

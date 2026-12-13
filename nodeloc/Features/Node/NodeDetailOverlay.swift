@@ -200,12 +200,12 @@ struct NodeDetailOverlay: View {
             images: $viewerImages,
             selection: $viewerIndex,
             presentation: viewerMediaPost.map { PostVideoPresentation(post: $0, node: node) },
-            onComment: { if let post = viewerMediaPost { open(post) } }
+            onComment: { if let post = viewerMediaPost { openFromList(post) } }
         )
         .postVideoFullScreen(
             video: $viewerVideo,
             presentation: viewerMediaPost.map { PostVideoPresentation(post: $0, node: node) },
-            onComment: { if let post = viewerMediaPost { open(post) } }
+            onComment: { if let post = viewerMediaPost { openFromList(post) } }
         )
     }
 
@@ -221,7 +221,7 @@ struct NodeDetailOverlay: View {
         }
         guard !images.isEmpty else {
             // No media to show; fall back to opening the topic.
-            open(post)
+            openFromList(post)
             return
         }
         viewerImages = images
@@ -992,6 +992,16 @@ struct NodeDetailOverlay: View {
         tagFilter.selected == nil ? store.visiblePosts : tagFilter.visiblePosts
     }
 
+    /// The rows as drawn. A pin is lifted out of the node's list into
+    /// 节点置顶, as the web and Android do, rather than shown twice on one
+    /// screen.
+    private var listRows: [Post] {
+        let posts = listPosts
+        guard tagFilter.selected == nil else { return posts }
+        let pinnedIDs = Set(store.visiblePinnedPosts.map(\.id))
+        return posts.filter { !pinnedIDs.contains($0.id) }
+    }
+
     private var listIsLoading: Bool {
         tagFilter.selected == nil ? store.isLoading : tagFilter.isLoading
     }
@@ -1060,10 +1070,7 @@ struct NodeDetailOverlay: View {
             .padding(.vertical, 52)
         } else {
             LazyVStack(spacing: 0) {
-                // A pin is lifted out of the list into 节点置顶, as the web
-                // and Android do, rather than shown twice on one screen.
-                let pinnedIDs = tagFilter.selected == nil ? Set(store.visiblePinnedPosts.map(\.id)) : []
-                ForEach(posts.filter { !pinnedIDs.contains($0.id) }) { post in
+                ForEach(listRows) { post in
                     NodeTopicRow(
                         post: post,
                         // `homeMode`: the same choice as everywhere, but with
@@ -1071,7 +1078,7 @@ struct NodeDetailOverlay: View {
                         // thumbnail) rather than the old compact fallback.
                         mode: readingMode.homeMode,
                         style: .nodePage,
-                        onTap: { open(post) },
+                        onTap: { openFromList(post) },
                         onMediaTap: { openMedia(for: post) },
                         onMediaTapAt: { openMedia(for: post, at: $0) },
                         // Locally, not through `app.overlay`: this page can be
@@ -1079,6 +1086,7 @@ struct NodeDetailOverlay: View {
                         // it. Same route as the 发帖 button — see `isComposing`.
                         onRepost: { startRepost(of: post) }
                     )
+                    .onAppear { seen(post) }
                 }
 
                 if listIsLoadingMore {
@@ -1099,6 +1107,28 @@ struct NodeDetailOverlay: View {
     private func open(_ post: Post) {
         // A pushed page on the page stack, like every reader.
         app.openReader(post)
+    }
+
+    // MARK: What was seen and opened
+
+    /// The server keeps figures on what readers saw and opened in a node's
+    /// list (`FeedEventReporter`). The rows of the list only: 节点置顶 is not
+    /// part of it. Positions count in the rows as drawn.
+    private func seen(_ post: Post) {
+        FeedEventReporter.shared.seen(
+            post,
+            in: listRows,
+            list: NodeDetailStore.eventList,
+            // The node's own rows and a picked tag's are seen separately.
+            scope: tagFilter.selected == nil ? store.eventScope : tagFilter.eventScope
+        )
+    }
+
+    /// Opens a topic from its row in the list — the row itself, or its media
+    /// viewer's way into the comments.
+    private func openFromList(_ post: Post) {
+        FeedEventReporter.shared.opened(post, in: listRows, list: NodeDetailStore.eventList)
+        open(post)
     }
 
 }
@@ -1636,6 +1666,11 @@ final class NodeTagFilter {
     private(set) var isLoadingMore = false
     private(set) var errorText: String?
 
+    /// A picked tag's rows are still the node page's list (`node`) in the
+    /// server's figures on what readers saw and opened, but not the same
+    /// rows as the node's own: they are seen on their own.
+    @ObservationIgnored let eventScope = FeedEventReporter.newScope()
+
     @ObservationIgnored private var slug = ""
     @ObservationIgnored private var sort: NodeSort = .hot
     /// The next page's cursor or offset; nil once the list has ended.
@@ -1672,6 +1707,7 @@ final class NodeTagFilter {
         self.sort = sort
         generation += 1
         next = nil
+        FeedEventReporter.shared.reloaded(list: NodeDetailStore.eventList, scope: eventScope)
         isLoading = true
         errorText = nil
         defer { isLoading = false }

@@ -47,6 +47,7 @@ final class TagTopicsStore {
 
     func load(slug: String) async {
         self.slug = slug
+        FeedEventReporter.shared.reloaded(list: Self.eventList, scope: eventScope)
         isLoading = posts.isEmpty
         errorText = nil
         page = 0
@@ -97,6 +98,24 @@ final class TagTopicsStore {
         } catch {
             // Keep what's shown; the sentinel retries when it reappears.
         }
+    }
+
+    // MARK: - What was seen and opened
+
+    /// Every tag's list is `tag` in the server's figures on what readers saw
+    /// and opened (`FeedEventReporter`); the scope keeps this one's rows
+    /// apart from another tag's.
+    private static let eventList = "tag"
+    private let eventScope = FeedEventReporter.newScope()
+
+    /// The row came on screen.
+    func seen(_ post: Post) {
+        FeedEventReporter.shared.seen(post, in: visiblePosts, list: Self.eventList, scope: eventScope)
+    }
+
+    /// The reader opened the row's topic.
+    func opened(_ post: Post) {
+        FeedEventReporter.shared.opened(post, in: visiblePosts, list: Self.eventList)
     }
 
     private func map(topic: TopicListItem) -> Post {

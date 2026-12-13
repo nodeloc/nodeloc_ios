@@ -304,7 +304,11 @@ struct TagPage: View {
                     ForEach(store.visiblePosts) { post in
                         TagTopicRow(post: post)
                             .contentShape(Rectangle())
-                            .onTapGesture { app.openPostPage(post) }
+                            .onTapGesture {
+                                store.opened(post)
+                                app.openPostPage(post)
+                            }
+                            .onAppear { store.seen(post) }
                         Divider().overlay(Theme.divider).padding(.leading, 16)
                     }
                     if store.hasMore {
