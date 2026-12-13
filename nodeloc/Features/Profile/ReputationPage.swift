@@ -1065,14 +1065,16 @@ private struct TierPulse: View {
         Circle()
             .strokeBorder(Color.white.opacity(0.55), lineWidth: 2)
             .padding(-7)
-            .scaleEffect(expanded ? 1.5 : 0.82)
-            .opacity(reduceMotion ? 0 : (expanded ? 0 : 0.75))
+            // Scoped, not `withAnimation`: an endless transaction would carry
+            // the page's other changes along with it (see `SkeletonPulse`).
+            .animation(.easeOut(duration: 2.2).repeatForever(autoreverses: false).delay(1.2)) {
+                $0.scaleEffect(expanded ? 1.5 : 0.82)
+                    .opacity(reduceMotion ? 0 : (expanded ? 0 : 0.75))
+            }
             .allowsHitTesting(false)
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false).delay(1.2)) {
-                    expanded = true
-                }
+                expanded = true
             }
     }
 }
