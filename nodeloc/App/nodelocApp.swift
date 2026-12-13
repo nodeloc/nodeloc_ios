@@ -53,6 +53,9 @@ struct nodelocApp: App {
                 PushNotificationService.shared.scheduleBackgroundRefresh()
                 // A cookie session can rotate; keep the newest for next launch.
                 DiscourseLogin.shared.persistRotatedSession()
+                // What the reader saw in topic lists goes out now rather
+                // than at the next batch, which may never come.
+                FeedEventReporter.shared.flush()
             default:
                 break
             }

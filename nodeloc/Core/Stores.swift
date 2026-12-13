@@ -1030,6 +1030,13 @@ final class NodeDetailStore {
         NodeSort.allCases.filter { !$0.requiresAuth || DiscourseAuth.shared.isAuthenticated }
     }
 
+    /// Every node's list is `node` in the server's figures on what readers
+    /// saw and opened (`FeedEventReporter`); the scope keeps this page's rows
+    /// apart from another node page's. The page reports the rows itself: it
+    /// lifts the pins out of the list, and positions count in what it draws.
+    static let eventList = "node"
+    let eventScope = FeedEventReporter.newScope()
+
     private var categoryID = 0
     private var categoryPath: String?
     /// The node's own category, so mapped posts carry the right "n/slug".
@@ -1054,6 +1061,7 @@ final class NodeDetailStore {
         posts = []
         page = 0
         hasMore = true
+        FeedEventReporter.shared.reloaded(list: Self.eventList, scope: eventScope)
 
         // This store lives in `@State`, so leaving the node and coming back
         // builds a new one. Repaint from the last visit's first page instead of
@@ -1190,6 +1198,7 @@ final class NodeDetailStore {
         Self.cache.removeValue(forKey: Self.cacheKey(nodeID: categoryID, sort: sort))
         page = 0
         hasMore = true
+        FeedEventReporter.shared.reloaded(list: Self.eventList, scope: eventScope)
         await loadPage(reset: true)
     }
 
@@ -1199,6 +1208,8 @@ final class NodeDetailStore {
         sort = newSort
         page = 0
         hasMore = true
+        // Another ordering is another list, even when it comes from the cache.
+        FeedEventReporter.shared.reloaded(list: Self.eventList, scope: eventScope)
 
         // Each ordering is cached separately, so toggling back to one you've
         // already seen is instant.
@@ -2330,6 +2341,7 @@ final class SearchStore {
             let posts = await postsCall
             let people = await usersCall
             guard currentRequestID == requestID else { return }
+            answered(.posts)
             results = posts
             userResults = people
             nodeResults = nodes
@@ -2338,12 +2350,14 @@ final class SearchStore {
         case .posts:
             let posts = await topics(term: term)
             guard currentRequestID == requestID else { return }
+            answered(.posts)
             results = posts
 
         case .media:
             // Discourse's own operator, rather than filtering what came back.
             let posts = await topics(term: term, filters: "with:images")
             guard currentRequestID == requestID else { return }
+            answered(.media)
             mediaResults = posts
 
         case .users:
@@ -2369,6 +2383,51 @@ final class SearchStore {
         if currentRequestID == requestID {
             isSearching = false
         }
+    }
+
+    // MARK: What was seen and opened
+
+    /// The two lists of topics a search answers with. Both are `search` in
+    /// the server's figures on what readers saw and opened
+    /// (`FeedEventReporter`), each with its own rows and positions.
+    enum TopicResults {
+        /// 帖子, also the topics under 全部.
+        case posts
+        /// 媒体.
+        case media
+    }
+
+    private static let eventList = "search"
+    private let postsEventScope = FeedEventReporter.newScope()
+    private let mediaEventScope = FeedEventReporter.newScope()
+
+    private func eventScope(_ list: TopicResults) -> String {
+        switch list {
+        case .posts: return postsEventScope
+        case .media: return mediaEventScope
+        }
+    }
+
+    private func rows(_ list: TopicResults) -> [Post] {
+        switch list {
+        case .posts: return results
+        case .media: return mediaResults
+        }
+    }
+
+    /// A search came back: its rows are a new list, not seen yet.
+    private func answered(_ list: TopicResults) {
+        FeedEventReporter.shared.reloaded(list: Self.eventList, scope: eventScope(list))
+    }
+
+    /// The result came on screen.
+    func seen(_ post: Post, in list: TopicResults) {
+        FeedEventReporter.shared.seen(post, in: rows(list), list: Self.eventList, scope: eventScope(list))
+    }
+
+    /// The reader opened the result's topic.
+    func opened(_ post: Post, in list: TopicResults) {
+        FeedEventReporter.shared.opened(post, in: rows(list), list: Self.eventList)
     }
 
     private func clearResults() {

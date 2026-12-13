@@ -30,9 +30,15 @@ nonisolated struct FeedEvent: Equatable, Sendable {
 /// A row counts as seen once per load of its list, however often it scrolls
 /// past; a reload is a new visit and counts again. Every opening counts.
 /// Events are kept apart by list because the request names one list.
+///
+/// `list` is the server's name for a kind of list (`hot`, `node`, `tag`, …),
+/// and many lists share one: two node pages are both `node`, and the same
+/// topic can stand in each. `scope` tells such lists apart for the "seen
+/// once" bookkeeping, and only for that — it is never sent.
 nonisolated struct FeedEventLog: Sendable {
     private struct Sighting: Hashable {
         let list: String
+        let scope: String
         let topicID: Int
     }
 
@@ -41,8 +47,10 @@ nonisolated struct FeedEventLog: Sendable {
 
     var isEmpty: Bool { pending.isEmpty }
 
-    mutating func seen(list: String, topicID: Int, position: Int) {
-        guard position >= 0, shown.insert(Sighting(list: list, topicID: topicID)).inserted else { return }
+    mutating func seen(list: String, scope: String = "", topicID: Int, position: Int) {
+        guard position >= 0,
+              shown.insert(Sighting(list: list, scope: scope, topicID: topicID)).inserted
+        else { return }
         pending.append((list, FeedEvent(topicID: topicID, kind: .impression, position: position)))
     }
 
@@ -52,8 +60,9 @@ nonisolated struct FeedEventLog: Sendable {
     }
 
     /// The list was loaded afresh: what is in it has not been seen yet.
-    mutating func reloaded(list: String) {
-        shown = shown.filter { $0.list != list }
+    /// Other lists of the same name keep what they have shown.
+    mutating func reloaded(list: String, scope: String = "") {
+        shown = shown.filter { $0.list != list || $0.scope != scope }
     }
 
     /// Hands over everything waiting, in requests the server accepts: one list

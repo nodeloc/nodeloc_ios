@@ -71,11 +71,17 @@ struct HomeFeedPage: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(store.visiblePosts) { post in
+                        // Seen and opened rows are reported as on the
+                        // home tab: it is the same list.
                         NodeTopicRow(
                             post: post,
                             mode: readingMode.mode,
-                            onTap: { app.openPostPage(post) }
+                            onTap: {
+                                store.opened(post)
+                                app.openPostPage(post)
+                            }
                         )
+                        .onAppear { store.seen(post) }
                     }
 
                     if store.hasMore {

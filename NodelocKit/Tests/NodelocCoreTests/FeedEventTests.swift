@@ -42,6 +42,42 @@ final class FeedEventTests: XCTestCase {
         XCTAssertEqual(again.first?.events, [FeedEvent(topicID: 7, kind: .impression, position: 0)])
     }
 
+    func testListsOfOneNameAreSeenApartAndSentTogether() {
+        var log = FeedEventLog()
+        // Two tag pages are both `tag` to the server, and the same topic can
+        // stand in each: seen once per page, not once for both.
+        log.seen(list: "tag", scope: "swift", topicID: 7, position: 0)
+        log.seen(list: "tag", scope: "ios", topicID: 7, position: 4)
+        log.seen(list: "tag", scope: "swift", topicID: 7, position: 0)
+        // The scope is bookkeeping only: one request for the one list.
+        let batches = log.drain()
+        XCTAssertEqual(batches.map(\.list), ["tag"])
+        XCTAssertEqual(batches.first?.events, [
+            FeedEvent(topicID: 7, kind: .impression, position: 0),
+            FeedEvent(topicID: 7, kind: .impression, position: 4),
+        ])
+    }
+
+    func testAReloadCountsAgainOnlyForTheListThatReloaded() {
+        var log = FeedEventLog()
+        log.seen(list: "tag", scope: "swift", topicID: 7, position: 0)
+        log.seen(list: "tag", scope: "ios", topicID: 7, position: 4)
+        // Another list altogether that happens to carry the same scope.
+        log.seen(list: "node", scope: "swift", topicID: 7, position: 2)
+        // A list with no scope is its own list too.
+        log.seen(list: "tag", topicID: 7, position: 9)
+        _ = log.drain()
+
+        log.reloaded(list: "tag", scope: "swift")
+        log.seen(list: "tag", scope: "swift", topicID: 7, position: 1)
+        log.seen(list: "tag", scope: "ios", topicID: 7, position: 4)
+        log.seen(list: "node", scope: "swift", topicID: 7, position: 2)
+        log.seen(list: "tag", topicID: 7, position: 9)
+        let again = log.drain()
+        XCTAssertEqual(again.map(\.list), ["tag"])
+        XCTAssertEqual(again.first?.events, [FeedEvent(topicID: 7, kind: .impression, position: 1)])
+    }
+
     func testALongScrollGoesOutInRequestsTheServerAccepts() {
         var log = FeedEventLog()
         for index in 0..<250 { log.seen(list: "latest", topicID: index + 1, position: index) }

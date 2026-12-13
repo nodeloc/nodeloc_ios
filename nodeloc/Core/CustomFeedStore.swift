@@ -68,6 +68,7 @@ final class CustomFeedStore {
     func load(username: String, slug: String) async {
         self.username = username
         self.slug = slug
+        FeedEventReporter.shared.reloaded(list: Self.eventList, scope: eventScope)
         isLoading = posts.isEmpty
         errorText = nil
         page = 0
@@ -150,6 +151,8 @@ final class CustomFeedStore {
         do {
             let response = try await client.customFeedTopics(username: username, slug: slug)
             for user in response.users ?? [] { usersByID[user.id] = user }
+            // Other nodes, so another list: its rows have not been seen.
+            FeedEventReporter.shared.reloaded(list: Self.eventList, scope: eventScope)
             posts = (response.topicList?.topics ?? []).map(map(topic:))
             hasMore = response.topicList?.moreTopicsUrl != nil
         } catch {
@@ -180,6 +183,24 @@ final class CustomFeedStore {
         } catch {
             ToastCenter.shared.showError(error)
         }
+    }
+
+    // MARK: What was seen and opened
+
+    /// Every custom feed is `custom` in the server's figures on what readers
+    /// saw and opened (`FeedEventReporter`); the scope keeps this one's rows
+    /// apart from another feed's.
+    private static let eventList = "custom"
+    private let eventScope = FeedEventReporter.newScope()
+
+    /// The row came on screen.
+    func seen(_ post: Post) {
+        FeedEventReporter.shared.seen(post, in: visiblePosts, list: Self.eventList, scope: eventScope)
+    }
+
+    /// The reader opened the row's topic.
+    func opened(_ post: Post) {
+        FeedEventReporter.shared.opened(post, in: visiblePosts, list: Self.eventList)
     }
 
     private func map(topic: TopicListItem) -> Post {

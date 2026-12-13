@@ -67,8 +67,12 @@ struct TagTopicsView: View {
                         NodeTopicRow(
                             post: post,
                             mode: readingMode.mode,
-                            onTap: { onOpenPost(post) }
+                            onTap: {
+                                store.opened(post)
+                                onOpenPost(post)
+                            }
                         )
+                        .onAppear { store.seen(post) }
                     }
 
                     if store.hasMore {

@@ -30,6 +30,18 @@ enum RelatedFilter: Hashable, CaseIterable {
         case .author: nil
         }
     }
+
+    /// The server's name for this filter's rows where it keeps figures on
+    /// what readers saw and opened (`FeedEventReporter`): the web's three
+    /// columns. 同一作者 is the app's own filter and has none.
+    var eventList: String? {
+        switch self {
+        case .similar: return "related"
+        case .node: return "related_node"
+        case .week: return "related_hot"
+        case .author: return nil
+        }
+    }
 }
 
 @MainActor
@@ -116,6 +128,10 @@ final class RelatedTopicsStore {
             }
             column.posts = await map(result.topics).filter { $0.id != topicID }
             column.nextOffset = result.nextOffset
+            // A first batch or 换一批: rows that have not been seen yet.
+            if let list = which.eventList {
+                FeedEventReporter.shared.reloaded(list: list, scope: eventScope)
+            }
         } else {
             // Not known yet (the topic is still loading): nothing to cache.
             guard let author else { return }
@@ -130,6 +146,24 @@ final class RelatedTopicsStore {
         }
         column.loaded = true
         columns[which] = column
+    }
+
+    // MARK: What was seen and opened
+
+    /// Keeps this topic's 相关主题 apart from another reader page's: the same
+    /// topics turn up under many.
+    private let eventScope = FeedEventReporter.newScope()
+
+    /// The row came on screen.
+    func seen(_ post: Post) {
+        guard let list = filter.eventList else { return }
+        FeedEventReporter.shared.seen(post, in: visiblePosts, list: list, scope: eventScope)
+    }
+
+    /// The reader opened the row's topic.
+    func opened(_ post: Post) {
+        guard let list = filter.eventList else { return }
+        FeedEventReporter.shared.opened(post, in: visiblePosts, list: list)
     }
 
     /// The site's categories, for each row's node (as the tag page does).
@@ -278,10 +312,18 @@ struct RelatedTopicsSection: View {
             VStack(spacing: 0) {
                 ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
                     if index > 0 { Divider().overlay(Theme.divider) }
-                    Button { onOpen(post) } label: {
+                    Button {
+                        store.opened(post)
+                        onOpen(post)
+                    } label: {
                         RelatedTopicRow(post: post)
                     }
                     .buttonStyle(.pressable)
+                    // Not `onAppear`: the five rows are drawn together, and
+                    // the lower ones can still be under the screen's edge.
+                    .onScrollVisibilityChange(threshold: 0.5) { visible in
+                        if visible { store.seen(post) }
+                    }
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: posts.map(\.id))

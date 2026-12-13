@@ -85,7 +85,7 @@ final class FeedStore {
         page = 0
         seed = nil
         feed = wantedFeed
-        events.reloaded(list: feed.eventList)
+        FeedEventReporter.shared.reloaded(list: feed.eventList, scope: eventScope)
         do {
             async let listCall = client.topicList(feed: feed)
             async let siteCall: SiteResponse? = await SiteResources.shared.siteResponse()
@@ -118,45 +118,20 @@ final class FeedStore {
 
     // MARK: - What was seen and opened
 
-    /// Seen and opened rows waiting to be told to the server, which keeps
-    /// figures on how well each list is ordered.
-    @ObservationIgnored private var events = FeedEventLog()
-    @ObservationIgnored private var eventFlush: Task<Void, Never>?
-
-    /// How long seen rows wait to be told together: a scroll passes dozens.
-    private static let eventFlushDelay: Duration = .seconds(5)
+    /// This store's list among those of the same name, for the server's
+    /// figures on what readers saw and opened (`FeedEventReporter`): the
+    /// drawer's 热门 page is the same list as the home tab's, and a visit to
+    /// one is not a visit to the other.
+    @ObservationIgnored private let eventScope = FeedEventReporter.newScope()
 
     /// The row came on screen.
     func seen(_ post: Post) {
-        guard let position = visiblePosts.firstIndex(where: { $0.id == post.id }) else { return }
-        events.seen(list: feed.eventList, topicID: post.id, position: position)
-        guard eventFlush == nil, !events.isEmpty else { return }
-        eventFlush = Task { [weak self] in
-            try? await Task.sleep(for: Self.eventFlushDelay)
-            self?.flushEvents()
-        }
+        FeedEventReporter.shared.seen(post, in: visiblePosts, list: feed.eventList, scope: eventScope)
     }
 
     /// The reader opened the row's topic.
     func opened(_ post: Post) {
-        guard let position = visiblePosts.firstIndex(where: { $0.id == post.id }) else { return }
-        events.opened(list: feed.eventList, topicID: post.id, position: position)
-        flushEvents()
-    }
-
-    /// Sends what is waiting. Detached from this store's life: the last batch
-    /// goes out as the reader leaves.
-    func flushEvents() {
-        eventFlush?.cancel()
-        eventFlush = nil
-        let batches = events.drain()
-        guard !batches.isEmpty else { return }
-        let client = client
-        Task {
-            for batch in batches {
-                try? await client.reportFeedEvents(list: batch.list, events: batch.events)
-            }
-        }
+        FeedEventReporter.shared.opened(post, in: visiblePosts, list: feed.eventList)
     }
 
     /// Appends the next page. Safe to call repeatedly — no-op while a page is

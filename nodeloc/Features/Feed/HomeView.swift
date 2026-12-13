@@ -210,8 +210,6 @@ struct HomeView: View {
             // Back from the background at the top: the strip is down.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { chrome.settleAtTop() }
-                // Leaving the app: what the reader saw goes out now.
-                if phase == .background { feed.flushEvents() }
             }
             // A fling released, or the top reached: the bottom bar's rules
             // flipped, and the strip moves with it in the same frame.
