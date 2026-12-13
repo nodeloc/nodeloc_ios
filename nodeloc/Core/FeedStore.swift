@@ -85,6 +85,7 @@ final class FeedStore {
         page = 0
         seed = nil
         feed = wantedFeed
+        events.reloaded(list: feed.eventList)
         do {
             async let listCall = client.topicList(feed: feed)
             async let siteCall: SiteResponse? = await SiteResources.shared.siteResponse()
@@ -114,6 +115,49 @@ final class FeedStore {
 
     /// Bumped by every `load()`, so a slower, older response is dropped.
     private var loadGeneration = 0
+
+    // MARK: - What was seen and opened
+
+    /// Seen and opened rows waiting to be told to the server, which keeps
+    /// figures on how well each list is ordered.
+    @ObservationIgnored private var events = FeedEventLog()
+    @ObservationIgnored private var eventFlush: Task<Void, Never>?
+
+    /// How long seen rows wait to be told together: a scroll passes dozens.
+    private static let eventFlushDelay: Duration = .seconds(5)
+
+    /// The row came on screen.
+    func seen(_ post: Post) {
+        guard let position = visiblePosts.firstIndex(where: { $0.id == post.id }) else { return }
+        events.seen(list: feed.eventList, topicID: post.id, position: position)
+        guard eventFlush == nil, !events.isEmpty else { return }
+        eventFlush = Task { [weak self] in
+            try? await Task.sleep(for: Self.eventFlushDelay)
+            self?.flushEvents()
+        }
+    }
+
+    /// The reader opened the row's topic.
+    func opened(_ post: Post) {
+        guard let position = visiblePosts.firstIndex(where: { $0.id == post.id }) else { return }
+        events.opened(list: feed.eventList, topicID: post.id, position: position)
+        flushEvents()
+    }
+
+    /// Sends what is waiting. Detached from this store's life: the last batch
+    /// goes out as the reader leaves.
+    func flushEvents() {
+        eventFlush?.cancel()
+        eventFlush = nil
+        let batches = events.drain()
+        guard !batches.isEmpty else { return }
+        let client = client
+        Task {
+            for batch in batches {
+                try? await client.reportFeedEvents(list: batch.list, events: batch.events)
+            }
+        }
+    }
 
     /// Appends the next page. Safe to call repeatedly — no-op while a page is
     /// in flight or when there's nothing more.

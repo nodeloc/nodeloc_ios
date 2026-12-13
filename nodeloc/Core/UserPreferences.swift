@@ -314,11 +314,26 @@ enum HomeFeed: Int, CaseIterable, Identifiable {
     /// it.
     var isSeeded: Bool { self == .best }
 
+    /// The server's name for this list where it keeps figures on what readers
+    /// saw and opened (`POST /api/v1/feed/events`). 推荐 has been
+    /// `personalized` there since before it had a tab; `top` is the 精华 list.
+    var eventList: String {
+        switch self {
+        case .best: return "personalized"
+        case .latest: return "latest"
+        case .hot: return "hot"
+        case .top: return "featured"
+        case .rising: return "rising"
+        case .fresh: return "fresh"
+        case .following: return "following"
+        }
+    }
+
     var label: String {
         switch self {
-        // The plugin's own name for the feed; `HomepageChoice` has no
-        // equivalent to borrow.
-        case .best: return AppString("精选")
+        // The website's name for the personal feed (`/for-you`), and the
+        // home strip's first tab.
+        case .best: return AppString(key: "home.feed.forYou", default: "推荐")
         // The other three are the same lists the website offers, so they keep
         // `HomepageChoice`'s wording.
         case .latest: return AppString("最新")

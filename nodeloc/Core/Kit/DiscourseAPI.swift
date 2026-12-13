@@ -2643,6 +2643,15 @@ struct DiscourseClient {
         try await send("POST", "api/v1/videos/watch", json: ["topic_id": topicID, "watched": watched, "duration": duration])
     }
 
+    /// Tells the server which topics of a list the reader saw and which they
+    /// opened, so the lists' ordering can be judged by what gets opened
+    /// (docs/specs/feed.md 「曝光与点击统计」). `list` is the server's name
+    /// for the list. Signed-out readers are not recorded.
+    func reportFeedEvents(list: String, events: [FeedEvent]) async throws {
+        guard auth.isAuthenticated, !events.isEmpty else { return }
+        try await send("POST", "api/v1/feed/events", json: ["variant": list, "events": events.map(\.json)])
+    }
+
     /// Site emoji, grouped by pack. Standard emoji are typed as characters.
     ///
     /// An array, not a dictionary keyed by pack name: the server lists packs in
