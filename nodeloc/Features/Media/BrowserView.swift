@@ -54,6 +54,11 @@ enum LinkRouter {
         /// `/reset-password?token=…` — the link in the password-reset email;
         /// set the new password natively.
         case resetPassword(token: String)
+        /// `/announcements/<id>/go` — where a link announcement's notifications
+        /// and emails point. The server redirects to the link, but only for a
+        /// signed-in reader who may see it, and the in-app browser has no
+        /// session: the app asks with its own and routes the link it gets.
+        case announcementLink(id: Int)
         /// Anything else, including nodeloc pages with no native equivalent.
         case web(URL)
         /// Not openable in a web view (mailto:, tel:, custom schemes).
@@ -141,6 +146,9 @@ enum LinkRouter {
         }
         if segments == ["appeal"] {
             return .accountStatus
+        }
+        if segments.count == 3, segments[0] == "announcements", segments[2] == "go", let id = Int(segments[1]) {
+            return .announcementLink(id: id)
         }
 
         // /n/<slug> — discourse-community's node route, which appears in real
@@ -306,6 +314,23 @@ extension LinkRouter {
             app.pushPage(.invite)
         case .resetPassword(let token):
             app.resetPasswordToken = ResetPasswordToken(value: token)
+        case .announcementLink(let id):
+            // The link may be another site or a page here (/t/123, /n/slug),
+            // so it goes back through the router — but never into another
+            // announcement's redirect, which could lead back here. When it
+            // can't be resolved (not visible to this reader, offline) the web
+            // page says why.
+            Task {
+                guard let target = await DiscourseClient().announcementLink(id: id) else {
+                    browser.open(url)
+                    return
+                }
+                if case .announcementLink = destination(for: target) {
+                    browser.open(target)
+                } else {
+                    open(target, app: app, browser: browser, openReference: openReference)
+                }
+            }
         case .web(let url):
             browser.open(url)
         case .external:
