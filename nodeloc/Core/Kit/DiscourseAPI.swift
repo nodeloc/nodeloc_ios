@@ -657,6 +657,29 @@ struct DiscourseClient {
         try await send("PUT", "api/v1/announcements/\(id)/dismissal")
     }
 
+    /// Where a link announcement leads. A link announcement (2026-12-15) has
+    /// no topic; its notifications and emails point at the on-site
+    /// `/announcements/<id>/go`, which answers 303 to the link for a reader
+    /// who may see it, and 303 to the login page or 404 for one who may not
+    /// (a node's members only, admins only). The in-app browser has no
+    /// session, so the app asks with its own and routes the answer itself.
+    /// Nil when it doesn't lead anywhere for this reader.
+    func announcementLink(id: Int) async -> URL? {
+        guard id > 0, var request = try? http.makeRequest("GET", "announcements/\(id)/go") else { return nil }
+        request.setValue("text/html", forHTTPHeaderField: "Accept")
+        guard let (_, response) = try? await AnnouncementLinkSession.shared.data(for: request),
+              let answer = response as? HTTPURLResponse, (300..<400).contains(answer.statusCode),
+              let location = answer.value(forHTTPHeaderField: "Location"),
+              let target = URL(string: location, relativeTo: baseURL)?.absoluteURL
+        else { return nil }
+        let strip: (String?) -> String = { host in
+            let host = host?.lowercased() ?? ""
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        if strip(target.host) == strip(baseURL.host), target.path == "/login" { return nil }
+        return target
+    }
+
     func nodeTopics(
         path: String,
         categoryID: Int,
@@ -2922,4 +2945,29 @@ protocol CheckinAttestation: AnyObject {
     func checkinProof(client: DiscourseClient) async -> [String: String]?
     /// The server's `attestation.status`; `key_unknown` drops the local key.
     func checkinVerdict(_ status: String?, client: DiscourseClient)
+}
+
+/// A session that hands back a redirect instead of following it, so
+/// `announcementLink` can read where `/announcements/<id>/go` points. No
+/// cookie jar, like `NodelocHTTP.sharedSession`: the credential travels in
+/// the request.
+nonisolated private final class AnnouncementLinkSession: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.timeoutIntervalForRequest = 15
+        return URLSession(configuration: configuration, delegate: AnnouncementLinkSession(), delegateQueue: nil)
+    }()
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
 }
