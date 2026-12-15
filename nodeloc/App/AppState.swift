@@ -137,6 +137,9 @@ func postTransitionID(_ id: Int) -> String {
 struct PostComment: Identifiable {
     let id: Int
     let author: String
+    /// The author's nickname (`author_name`), nil without one: the header
+    /// reads 「昵称 u/用户名」 like the web's post page.
+    var authorName: String? = nil
     let time: String
     /// Parsed body. Replies render through the same pipeline as the main post
     /// so quotes and code blocks look identical in both places.

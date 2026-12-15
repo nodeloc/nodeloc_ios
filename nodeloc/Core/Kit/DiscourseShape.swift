@@ -241,7 +241,8 @@ enum DiscourseShape {
         var object: Object = [
             "id": post.id,
             "username": post.author,
-            "name": NSNull(),
+            // The nickname (`author_name`, 2026-12-15); empty means none.
+            "name": value(post.authorName?.isEmpty == false ? post.authorName : nil),
             "avatar_template": avatar(post.authorAvatar, username: post.author),
             "created_at": time(post.createdAt),
             "cooked": NodelocMarkup.cooked(post.html),

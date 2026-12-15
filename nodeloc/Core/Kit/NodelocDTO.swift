@@ -446,6 +446,8 @@ nonisolated struct NLPost: Codable, Sendable {
     let id: Int
     let postNumber: Int
     let author: String
+    /// The nickname (2026-12-15), empty without one. Older servers omit it.
+    let authorName: String?
     let authorId: Int?
     let authorAvatar: String?
     let authorTitle: String?

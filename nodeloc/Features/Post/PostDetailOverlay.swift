@@ -1341,8 +1341,15 @@ struct PostDetailOverlay: View {
             .disabled(authorProfileTarget(for: post) == nil)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(topic.firstAuthor?.username ?? post.authorUsername ?? post.node)
-                        .font(Theme.body(13, weight: .semibold))
+                    if let username = topic.firstAuthor?.username ?? post.authorUsername, !username.isEmpty {
+                        AuthorNameLabel(
+                            username: username,
+                            nickname: topic.firstAuthor == nil ? post.authorName : topic.firstAuthor?.displayName
+                        )
+                    } else {
+                        Text(post.node)
+                            .font(Theme.body(13, weight: .semibold))
+                    }
                     authorFlairBadge(topic.firstAuthorFlairURL)
                     nodeFlairChip(topic.firstAuthorNodeFlair)
                     authorTitleChip(
@@ -2370,16 +2377,14 @@ private struct NestedReplyRow: View {
             // The avatar still opens the profile; the *name* toggles the
             // collapse, so both destinations stay one tap away.
             Button {
-                onOpenAuthor(UserProfileTarget(username: comment.author, displayName: nil, avatarURL: comment.avatarURL))
+                onOpenAuthor(UserProfileTarget(username: comment.author, displayName: comment.authorName, avatarURL: comment.avatarURL))
             } label: {
                 RemoteAvatar(url: comment.avatarURL, letter: avatarLetter, variant: comment.id, size: 24)
             }
             .buttonStyle(.pressable)
 
             Button(action: onToggleCollapse) {
-                Text(comment.author)
-                    .font(Theme.body(12, weight: .semibold))
-                    .foregroundStyle(Theme.text)
+                AuthorNameLabel(username: comment.author, nickname: comment.authorName, size: 12)
             }
             .buttonStyle(.pressable)
 

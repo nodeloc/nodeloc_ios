@@ -1148,6 +1148,7 @@ final class TopicStore {
                 PostComment(
                     id: post.id,
                     author: post.username ?? "",
+                    authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
                     redEnvelopeClaim: post.redEnvelopeClaim,
@@ -2106,6 +2107,7 @@ final class TopicStore {
                 PostComment(
                     id: post.id,
                     author: post.username ?? "",
+                    authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
                     redEnvelopeClaim: post.redEnvelopeClaim,
