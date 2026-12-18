@@ -59,7 +59,11 @@ final class ReputationStore {
         let (loadedReputation, loadedTiers, loadedTasks, loadedAchievements, loadedLedger) =
             await (reputationCall, tiersCall, tasksCall, achievementsCall, ledgerCall)
 
-        if let loadedReputation { reputation = loadedReputation }
+        if let loadedReputation {
+            reputation = loadedReputation
+            // 我的 draws the same total in its stats row.
+            if let total = loadedReputation.reputation { ProfileStore.shared.noteReputation(total) }
+        }
         if let loadedTiers { tiers = loadedTiers.sorted { $0.level < $1.level } }
         if let loadedTasks { tasks = loadedTasks }
         if let loadedAchievements {
