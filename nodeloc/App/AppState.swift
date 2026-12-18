@@ -228,6 +228,7 @@ struct PostComment: Identifiable {
     init(
         id: Int,
         author: String,
+        authorName: String? = nil,
         time: String,
         content: PostContent,
         redEnvelopeClaim: RedEnvelopeClaim? = nil,
@@ -275,6 +276,7 @@ struct PostComment: Identifiable {
         self.hidden = hidden
         self.id = id
         self.author = author
+        self.authorName = authorName
         self.time = time
         self.content = content
         self.redEnvelopeClaim = redEnvelopeClaim
