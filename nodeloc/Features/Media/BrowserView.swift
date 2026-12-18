@@ -268,6 +268,20 @@ final class BrowserState {
 }
 
 extension LinkRouter {
+    /// Whether `open` shows this destination as a page on the routed page
+    /// stack. A profile or a custom feed only when the stack is already up:
+    /// with nothing on it they may open beside the pinned sidebar instead.
+    static func opensOnPageStack(_ destination: Destination, stackIsUp: Bool) -> Bool {
+        switch destination {
+        case .topic, .tag, .app, .groupInbox, .reviewQueue, .accountStatus, .leaderboard, .energy, .invites:
+            return true
+        case .profile, .customFeed:
+            return stackIsUp
+        case .node, .game, .resetPassword, .announcementLink, .web, .external:
+            return false
+        }
+    }
+
     /// Routes a URL to its native screen or the in-app browser. Returns false
     /// for external schemes (mailto:, tel:) that only the system can open.
     /// Shared by the root openURL handler and push-notification taps.

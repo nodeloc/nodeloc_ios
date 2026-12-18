@@ -261,13 +261,28 @@ struct ContentView: View {
             // The splash covers `MainView`'s overlay layer, so leaving it up
             // would hide the post that was just opened.
             isShowingSplash = false
-            // So would a cover left over from before the app went to the
-            // background: the reader would return from Telegram to the page
-            // they had already been looking at, with the new post opened
-            // invisibly behind it — the same symptom by a different route.
-            // Cleared before routing, so a link that wants one of these can
-            // still set it.
             browser.close()
+            // A page for the page stack: the stack draws above everything
+            // else that is up, so nothing under it has to close first — and
+            // closing a cover it sits on would take the stack down with it.
+            let destination = LinkRouter.destination(for: url)
+            if LinkRouter.opensOnPageStack(destination, stackIsUp: !app.pageStack.isEmpty) {
+                // The topic the reader already has open: it stays as it is.
+                if case .topic(let id, let postNumber) = destination, postNumber == nil,
+                   app.isReadingTopic(id) {
+                    return
+                }
+                // In place of the pages already up, in one step. Taking the
+                // stack down and starting a new one showed the old post, then
+                // the list, then the new post.
+                app.replacingPages { _ = LinkRouter.open(url, app: app, browser: browser) }
+                return
+            }
+            // Anything else opens under a cover left over from before the
+            // app went to the background: the reader would return from
+            // Telegram to the page they had already been looking at, with the
+            // link opened invisibly behind it. Cleared before routing, so a
+            // link that wants one of these can still set it.
             app.pageStack.removeAll()
             app.routedProfile = nil
             app.routedNodeSlug = nil
