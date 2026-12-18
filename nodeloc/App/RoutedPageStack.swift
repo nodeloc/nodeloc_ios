@@ -120,9 +120,12 @@ struct RoutedPageStack: View {
         case .base:
             // Transparent: the screen underneath shows through it while a
             // page is pushed on top or popped away.
+            // A touch only reaches it when no page is drawn over it, and
+            // then the cover is holding every touch from the screen below.
             Color.clear
                 .toolbar(.hidden, for: .navigationBar)
-                .allowsHitTesting(false)
+                .contentShape(Rectangle())
+                .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in closeIfBare() })
         case .profile(let target):
             PublicProfileOverlay(target: target, navigation: navigation) { pop(page) }
         case .node(let node):
@@ -191,6 +194,20 @@ struct RoutedPageStack: View {
         case .settingsAccount(let account):
             SettingsOverlay.accountPage(account) { pop(page) }
         }
+    }
+
+    /// The base was touched: with nothing drawn over it the stack is a clear
+    /// cover that takes every touch, and the app looks frozen. It is normally
+    /// bare only for the moment between a pop and the cover going away; this
+    /// is for a stack left that way, or one whose page never showed. A push
+    /// still on its way (the stack changed within the last second) is left
+    /// alone.
+    private func closeIfBare() {
+        guard !app.pageStack.isEmpty else { return }
+        guard app.pageStack.count == 1 || Date().timeIntervalSince(app.pageStackChangedAt) > 1 else { return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { app.pageStack.removeAll() }
     }
 
     /// Removes this page and everything above it.

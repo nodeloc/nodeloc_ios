@@ -993,7 +993,14 @@ final class AppState {
     /// responder back to the tab bar's search field — the keyboard came up
     /// under the reader with no way to dismiss it. Here each page pushes on top
     /// of the last and ‹ goes back exactly one step.
-    var pageStack: [RoutedPage] = []
+    var pageStack: [RoutedPage] = [] {
+        didSet { pageStackChangedAt = Date() }
+    }
+
+    /// When the stack last changed. `RoutedPageStack` reads it to tell a push
+    /// still on its way from a stack that has been sitting with nothing
+    /// showing; not observed, nothing draws from it.
+    @ObservationIgnored private(set) var pageStackChangedAt = Date.distantPast
 
     /// Where the page stack is drawn: `MainView`'s content column beside the
     /// pinned sidebar (iPad landscape), or a `ContentView` cover everywhere
@@ -1070,6 +1077,33 @@ final class AppState {
     func popPage() {
         guard !pageStack.isEmpty else { return }
         pageStack.removeLast()
+    }
+
+    /// Whether the page on top is this topic's reader.
+    func isReadingTopic(_ id: Int) -> Bool {
+        if case .post(let top)? = pageStack.last?.kind { return top.id == id }
+        return false
+    }
+
+    /// Runs `route`, which pushes a page, so that the page takes the place of
+    /// the ones already up, as one change to the stack.
+    ///
+    /// For a link from outside the app (Telegram, a push banner). Emptying
+    /// the stack and starting it again is two changes: the reader watched the
+    /// post they had open pop back to the list and the new one push in, and
+    /// a push that lands while that pop is still playing is one the
+    /// navigation stack can lose, which leaves the clear cover up with
+    /// nothing on it.
+    func replacingPages(_ route: () -> Void) {
+        guard pageStack.count > 1, case .base = pageStack[0].kind else {
+            route()
+            return
+        }
+        pageStack.removeSubrange(1...)
+        route()
+        // Nothing went up after all: a bare base is a clear cover over the
+        // whole app.
+        if pageStack.count == 1 { pageStack.removeAll() }
     }
 
     /// A topic opened from inside a routed page: pushed onto the stack when
