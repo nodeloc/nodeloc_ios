@@ -1409,6 +1409,9 @@ nonisolated struct NLNode: Codable, Sendable {
     // Newer servers: the reader's own settings for the node.
     let favorite: Bool?
     let notificationLevel: String?
+    /// The node's group chat: `on`, `managers` (only its managers post) or
+    /// `off`. Absent from servers older than 2026-12-19.
+    let chatMode: String?
 }
 
 nonisolated struct NLNodeList: Codable, Sendable {
@@ -1620,6 +1623,45 @@ nonisolated struct NLChatDirect: Codable, Sendable {
     let lastMessageAt: String?
 }
 
+/// A node's group chat (节点群): its members are the node's members, so
+/// there is no joining or leaving it on its own.
+///
+/// One shape for the list (`nodes[]` of `GET /api/v1/chat?nodes=1`) and the
+/// detail (`GET /api/v1/chat/nodes/{slug}`); the unread fields and the last
+/// message only come with the list.
+nonisolated struct NLChatNodeRoom: Codable, Sendable {
+    /// The conversation: messages, sending and the read marker go through
+    /// the channel endpoints with it.
+    let id: Int
+    let slug: String
+    let name: String
+    let color: String?
+    let logoUrl: String?
+    let memberCount: Int?
+    let `private`: Bool?
+    /// `on`, or `managers` when only the node's managers may post.
+    let mode: String?
+    /// The reader's own setting: `quiet` (the default), `notify` or `off`.
+    let level: String?
+    let member: Bool?
+    let manager: Bool?
+    let owner: Bool?
+    /// Why the reader cannot post, when they cannot: `new_member`,
+    /// `managers`, `muted`, `read_only` or `not_member`.
+    let deny: String?
+    let denyUntil: String?
+    let hasNew: Bool?
+    /// Counted only for a room set to `notify`; a quiet one reports
+    /// `hasNew` and `mentionCount` instead.
+    let unreadCount: Int?
+    let mentionCount: Int?
+    let excerpt: String?
+    let lastKind: String?
+    let lastEvent: NLChatEvent?
+    let lastSender: String?
+    let lastMessageAt: String?
+}
+
 nonisolated struct NLChatOverview: Codable, Sendable {
     struct Cursor: Codable, Sendable {
         let before: String
@@ -1628,6 +1670,8 @@ nonisolated struct NLChatOverview: Codable, Sendable {
     let channels: [NLChatChannel]
     let groups: [NLChatGroup]
     let directs: [NLChatDirect]
+    /// Node rooms that have had a message, only when asked with `nodes=1`.
+    let nodes: [NLChatNodeRoom]?
     let directsNext: Cursor?
     let unreadCount: Int?
 }

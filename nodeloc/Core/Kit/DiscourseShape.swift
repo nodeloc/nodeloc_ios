@@ -841,10 +841,63 @@ enum DiscourseShape {
         return object
     }
 
+    /// A node's group chat, as a channel with a `node` object beside it. The
+    /// screens tell it apart by that object: it has three notification
+    /// levels of its own, no member list, and leaving it means leaving the
+    /// node.
+    static func chatNodeRoom(_ room: NLChatNodeRoom) -> Object {
+        state.store(conversation: .init(id: room.id, kind: .node, username: nil, name: room.name))
+        let level = room.level ?? "quiet"
+        var node: Object = [
+            "slug": room.slug,
+            "color": value(room.color),
+            "logo_url": value(room.logoUrl),
+            "member_count": value(room.memberCount),
+            "private": room.private ?? false,
+            "mode": value(room.mode),
+            "level": level,
+            "member": room.member ?? false,
+            "manager": room.manager ?? false,
+            "owner": room.owner ?? false,
+            "has_new": room.hasNew ?? false,
+            "mention_count": room.mentionCount ?? 0,
+        ]
+        if let deny = room.deny, !deny.isEmpty { node["deny"] = deny }
+        if let until = room.denyUntil { node["deny_until"] = until }
+        var object: Object = [
+            "id": room.id,
+            "title": room.name,
+            "slug": room.slug,
+            "chatable_type": "Category",
+            "chatable": ["id": room.id, "name": room.name, "slug": room.slug] as Object,
+            "node": node,
+            "current_user_membership": [
+                "unread_count": room.unreadCount ?? 0,
+                "following": room.member ?? false,
+                "muted": level != "notify",
+                "notification_level": level == "notify" ? "always" : (level == "off" ? "never" : "mention"),
+            ] as Object,
+        ]
+        // The detail carries no last message; a room nobody has spoken in
+        // has none in the list either.
+        if room.lastMessageAt != nil || room.excerpt?.isEmpty == false || room.lastKind != nil {
+            object["last_message"] = lastMessage(
+                excerpt: room.excerpt, kind: room.lastKind, sender: room.lastSender, at: room.lastMessageAt
+            )
+        }
+        return object
+    }
+
     static func chatChannels(_ overview: NLChatOverview) -> Object {
-        let publicChannels = overview.channels.map(chatChannel)
+        let rooms = overview.nodes ?? []
+        let publicChannels = overview.channels.map(chatChannel) + rooms.map(chatNodeRoom)
         let directs = overview.groups.map(chatGroup) + overview.directs.map(chatDirect)
         var tracking: Object = [:]
+        // A quiet room counts nothing but mentions; the server only counts
+        // unread for one set to notify, so the two fields say it as they are.
+        for room in rooms {
+            tracking[String(room.id)] = ["unread_count": room.unreadCount ?? 0, "mention_count": room.mentionCount ?? 0] as Object
+        }
         for channel in overview.channels {
             tracking[String(channel.id)] = ["unread_count": channel.unreadCount ?? 0, "mention_count": channel.mentionCount ?? 0] as Object
         }

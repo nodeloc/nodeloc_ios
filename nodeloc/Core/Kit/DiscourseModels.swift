@@ -2305,9 +2305,36 @@ struct ChatChannel: Decodable, Identifiable {
     let chatableType: String?
     let lastMessage: ChatLastMessage?
     let currentUserMembership: ChatMembership?
+    /// Set when this is a node's group chat (节点群).
+    let node: NodeRoom?
 
     var isDirectMessage: Bool {
         chatableType == "DirectMessage" || chatable?.users?.isEmpty == false
+    }
+
+    /// The node side of a node's group chat: who the reader is in the node,
+    /// what they set for the chat, and whether they may post in it.
+    struct NodeRoom: Decodable, Hashable {
+        let slug: String
+        let color: String?
+        let logoUrl: String?
+        let memberCount: Int?
+        let `private`: Bool?
+        /// `on`, or `managers` when only the node's managers may post.
+        let mode: String?
+        /// `quiet`, `notify` or `off`.
+        let level: String?
+        let member: Bool?
+        let manager: Bool?
+        let owner: Bool?
+        /// `new_member`, `managers`, `muted`, `read_only` or `not_member`;
+        /// nil when the reader may post.
+        let deny: String?
+        let denyUntil: String?
+        /// List only: a quiet room has something new.
+        let hasNew: Bool?
+        /// List only: unread messages that @ the reader.
+        let mentionCount: Int?
     }
 
     struct ChatMembership: Decodable {

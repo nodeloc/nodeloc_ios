@@ -64,7 +64,7 @@ final class NodelocAdapterState {
             visibility: node.visibility, topicPolicy: node.topicPolicy, official: node.official,
             inHomeFeed: node.inHomeFeed, topicCount: node.topicCount, postCount: node.postCount,
             memberCount: count, ownerId: node.ownerId, createdAt: node.createdAt, joined: joined,
-            favorite: node.favorite, notificationLevel: node.notificationLevel
+            favorite: node.favorite, notificationLevel: node.notificationLevel, chatMode: node.chatMode
         )
         nodesByID[node.id] = updated
         nodesBySlug[node.slug] = updated
@@ -223,7 +223,9 @@ final class NodelocAdapterState {
 
     // MARK: Chat
 
-    enum ConversationKind: String { case direct, channel, group }
+    /// `node` is a node's group chat: read and written like a channel, but
+    /// joined and left only with the node itself.
+    enum ConversationKind: String { case direct, channel, group, node }
 
     struct Conversation {
         let id: Int

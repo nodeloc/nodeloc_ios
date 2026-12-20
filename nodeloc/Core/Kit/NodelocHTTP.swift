@@ -240,6 +240,9 @@ struct NodelocHTTP {
     /// Called whenever the server sets a cookie the app keeps, so the caller
     /// can persist it.
     static var onCookiesChanged: (@MainActor () -> Void)?
+    /// The signed-in account's username is no longer the one stored: an
+    /// admin renamed it. Called so the new name is kept for the next launch.
+    static var onUsernameChanged: (@MainActor () -> Void)?
 
     /// A session that never touches the shared cookie jar: the credential is
     /// attached explicitly, so a stale jar cookie can't contradict it.

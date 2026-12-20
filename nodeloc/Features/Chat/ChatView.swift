@@ -206,6 +206,7 @@ struct ChatView: View {
             // made, so `onChange` never fires for it.
             var handled = await applyInboxRequestIfNeeded()
             if await openRequestedChatIfNeeded() { handled = true }
+            if await openRequestedNodeChatIfNeeded() { handled = true }
             // Only when something routed the reader straight to 通知 — the inbox
             // now opens on 聊天, and marking notifications read without them
             // having been looked at would clear the bell for nothing. Switching
@@ -233,6 +234,9 @@ struct ChatView: View {
         }
         .onChange(of: app.chatRequestedUsername) { _, _ in
             Task { await openRequestedChatIfNeeded() }
+        }
+        .onChange(of: app.chatRequestedNodeSlug) { _, _ in
+            Task { await openRequestedNodeChatIfNeeded() }
         }
         .sheet(isPresented: $isShowingNewChat) {
             ChatUserPickerSheet(
@@ -270,6 +274,27 @@ struct ChatView: View {
         selection = .chat
         guard let chat = await store.directMessageChannel(with: username) else { return true }
         path = [.channel(chat)]
+        return true
+    }
+
+    /// Honors 聊天 from a node page: find the node's group chat and push it.
+    /// Consumed first, like the request above. The server answers 404 to
+    /// anyone who may not open the room without saying why, and for a reader
+    /// who got as far as tapping 聊天 the reason is nearly always that they
+    /// have not joined the node — so that is what the notice says.
+    @discardableResult
+    private func openRequestedNodeChatIfNeeded() async -> Bool {
+        guard let slug = app.chatRequestedNodeSlug else { return false }
+        app.chatRequestedNodeSlug = nil
+        selection = .chat
+        do {
+            let chat = try await store.nodeChat(slug: slug)
+            path = [.channel(chat)]
+        } catch let error as DiscourseError where error.statusCode == 404 {
+            ToastCenter.shared.show(AppString("加入节点之后才能进群聊天"))
+        } catch {
+            ToastCenter.shared.showError(error)
+        }
         return true
     }
 
@@ -1031,7 +1056,7 @@ private struct MessageChatRow: View {
 
     var body: some View {
         HStack(spacing: 13) {
-            RemoteAvatar(url: chat.avatarURL, letter: chat.letter, variant: chat.variant, size: 42)
+            ChatRowAvatar(chat: chat, size: 42)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -1052,7 +1077,23 @@ private struct MessageChatRow: View {
                     .lineLimit(2)
             }
 
-            if badgeCount > 0 {
+            if let node = chat.node, node.isQuiet {
+                // A quiet node room never shows a count: "@N" when someone
+                // mentioned the reader, otherwise a gray dot for anything new.
+                if node.mentionCount > 0 {
+                    Text(verbatim: node.mentionCount > 99 ? "@99+" : "@\(node.mentionCount)")
+                        .monospacedDigit()
+                        .font(Theme.body(11, weight: .bold))
+                        .foregroundStyle(Theme.accent900)
+                        .frame(minWidth: 18, minHeight: 18)
+                        .padding(.horizontal, 4)
+                        .background(Theme.accent100, in: Capsule())
+                } else if node.hasNew {
+                    Circle()
+                        .fill(Theme.textFaint)
+                        .frame(width: 8, height: 8)
+                }
+            } else if badgeCount > 0 {
                 Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
                     .monospacedDigit()
                     .font(Theme.body(11, weight: .bold))
@@ -1073,6 +1114,43 @@ private struct MessageChatRow: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.divider).frame(height: 1)
         }
+    }
+}
+
+/// A chat's picture: a person's or a group's round avatar, or, for a node's
+/// group chat, the node's logo — its initial on the node's color when it has
+/// none — on a rounded square, the shape nodes have everywhere else.
+private struct ChatRowAvatar: View {
+    let chat: Chat
+    var size: CGFloat = 42
+
+    var body: some View {
+        if let node = chat.node {
+            let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            Group {
+                if let logoURL = node.logoURL {
+                    CachedRemoteImage(url: logoURL) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        letterTile(node)
+                    }
+                } else {
+                    letterTile(node)
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(shape)
+        } else {
+            RemoteAvatar(url: chat.avatarURL, letter: chat.letter, variant: chat.variant, size: size)
+        }
+    }
+
+    private func letterTile(_ node: ChatNodeInfo) -> some View {
+        Text(verbatim: chat.letter)
+            .font(Theme.body(size * 0.42, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(nodeAccentColor(node.colorHex))
     }
 }
 
@@ -1352,6 +1430,8 @@ private struct ChatConversationView: View {
     @State private var mediaSelections: [PhotosPickerItem] = []
     @State private var showThreadList = false
     @State private var isConfirmingLeave = false
+    /// Leaving a node room is leaving the node, and is confirmed as that.
+    @State private var isConfirmingLeaveNode = false
     @State private var isShowingEmojiPicker = false
     @State private var isShowingMembers = false
     /// The message the draft will quote, if any.
@@ -1522,6 +1602,24 @@ private struct ChatConversationView: View {
             Button("取消", role: .cancel) { deleteTargetMessage = nil }
         }
         .alert(
+            AppString("退出节点「\(chat.name)」？"),
+            isPresented: $isConfirmingLeaveNode
+        ) {
+            Button(AppString("退出节点"), role: .destructive) {
+                Task {
+                    if await store.leaveNode(chat: chat) { dismiss() }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            // Said before the tap, not after: being out of the chat is a side
+            // effect of leaving the node, and hiding the chat is the answer
+            // for someone who only finds it noisy.
+            Text(store.nodeRoom?.private == true
+                ? AppString("退出节点就不在这个群里了。这是私密节点，退出后要重新申请才能加入。只是嫌吵的话，可以把群设成屏蔽。")
+                : AppString("退出节点就不在这个群里了，也不再收到这个节点的通知。只是嫌吵的话，可以把群设成屏蔽。"))
+        }
+        .alert(
             store.isDirectMessage ? AppString("退出这个会话？") : AppString("退出这个频道？"),
             isPresented: $isConfirmingLeave
         ) {
@@ -1533,6 +1631,11 @@ private struct ChatConversationView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("退出后不再收到这里的消息，对方仍能看到之前的对话。")
+        }
+        // Its own task: who may post is a separate question from the
+        // transcript, and neither should wait for the other.
+        .task(id: chat.id) {
+            await store.loadNodeRoom(chat)
         }
         .task(id: taskID) {
             await store.load(chat: chat, initialThread: initialThread, targetMessageID: targetMessageID)
@@ -1760,6 +1863,62 @@ private struct ChatConversationView: View {
         "\(chat.id)-\(initialThread?.id ?? 0)-\(targetMessageID ?? 0)"
     }
 
+    /// A node's group chat (节点群). Its members are the node's members, so
+    /// it has three notification levels in place of the mute bell, no member
+    /// list here, and leaving it means leaving the node.
+    private var isNodeRoom: Bool { chat.node != nil }
+
+    /// 「节点群 · N 人」 under a node room's name, with the level once it is
+    /// anything but the default.
+    private var nodeSubtitle: String? {
+        guard let node = chat.node else { return nil }
+        var text = AppString("节点群")
+        if let count = store.nodeRoom?.memberCount ?? node.memberCount {
+            text = AppString("节点群 · \(count) 人")
+        }
+        switch store.nodeLevel {
+        case "notify": return text + AppString(" · 已开启提醒")
+        case "off": return text + AppString(" · 已屏蔽")
+        default: return text
+        }
+    }
+
+    /// Reporting exists only in a node's group chat, for its members, on
+    /// other people's messages that are still there.
+    private func canReport(_ message: ChatConversationMessage) -> Bool {
+        isNodeRoom && store.nodeRoom?.member == true && !message.isMine && message.id > 0
+    }
+
+    /// A node's managers may delete anyone's message in its chat; everywhere
+    /// else it is the author's own.
+    private func canDelete(_ message: ChatConversationMessage) -> Bool {
+        message.canModify || (isNodeRoom && store.nodeRoom?.manager == true && message.id > 0)
+    }
+
+    // The three below are functions rather than ternaries at the call site:
+    // a row is built from a dozen closures in one expression, and choosing
+    // between a closure and nil inline is more than the type checker will
+    // work through in the time it allows itself.
+
+    /// Nothing to quote into when the reader cannot post here.
+    private func replyAction(for message: ChatConversationMessage) -> (() -> Void)? {
+        if isNodeRoom, store.nodeRoom?.deny?.isEmpty == false { return nil }
+        return {
+            replyTarget = message
+            isInputFocused = true
+        }
+    }
+
+    private func deleteAction(for message: ChatConversationMessage) -> (() -> Void)? {
+        guard canDelete(message) else { return nil }
+        return { deleteTargetMessage = message }
+    }
+
+    private func flagAction(for message: ChatConversationMessage) -> (() -> Void)? {
+        guard canReport(message) || !message.availableFlags.isEmpty else { return nil }
+        return { flagTargetMessage = message }
+    }
+
     private var activeMessages: [ChatConversationMessage] {
         store.selectedThread == nil ? store.messages : store.threadMessages
     }
@@ -1823,7 +1982,7 @@ private struct ChatConversationView: View {
             .glassButton(tint: Theme.bg.opacity(0.34), shape: .circle)
             .shadow(color: .black.opacity(0.08), radius: 9, y: 6)
 
-            RemoteAvatar(url: chat.avatarURL, letter: chat.letter, variant: chat.variant, size: 36)
+            ChatRowAvatar(chat: chat, size: 36)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.selectedThread?.title ?? chat.name)
@@ -1834,6 +1993,11 @@ private struct ChatConversationView: View {
 
                 if let selectedThread = store.selectedThread {
                     Text(selectedThread.channelName)
+                        .font(Theme.body(12, weight: .medium))
+                        .foregroundStyle(Theme.textMuted)
+                        .lineLimit(1)
+                } else if let nodeSubtitle {
+                    Text(nodeSubtitle)
                         .font(Theme.body(12, weight: .medium))
                         .foregroundStyle(Theme.textMuted)
                         .lineLimit(1)
@@ -1909,10 +2073,7 @@ private struct ChatConversationView: View {
                             onOpenImage: { media in
                                 selectedMedia = media
                             },
-                            onReply: {
-                                replyTarget = message
-                                isInputFocused = true
-                            },
+                            onReply: replyAction(for: message),
                             onOpenQuoted: { quoted in
                                 // Only if it's still loaded; the original can be
                                 // far enough back to be off the page.
@@ -1938,8 +2099,8 @@ private struct ChatConversationView: View {
                                 isShowingEmojiPicker = true
                             },
                             onEdit: { editTarget = message },
-                            onDelete: { deleteTargetMessage = message },
-                            onFlag: { flagTargetMessage = message },
+                            onDelete: deleteAction(for: message),
+                            onFlag: flagAction(for: message),
                             onTogglePin: store.isPinningAvailable
                                 ? {
                                     Task {
@@ -2145,7 +2306,7 @@ private struct ChatConversationView: View {
 
     private var conversationIntro: some View {
         VStack(spacing: 10) {
-            RemoteAvatar(url: chat.avatarURL, letter: chat.letter, variant: chat.variant, size: 104)
+            ChatRowAvatar(chat: chat, size: 104)
             Text(chat.name)
                 .font(Theme.heading(24, weight: .semibold))
                 .foregroundStyle(Theme.text)
@@ -2251,15 +2412,18 @@ private struct ChatConversationView: View {
     private var conversationTools: some View {
         HStack(spacing: 6) {
             // The bell *is* the state: slashed while muted, so the current
-            // setting is readable without opening anything.
-            Button {
-                Task { await store.toggleMute(channelID: chat.id) }
-            } label: {
-                toolIcon(store.isMuted ? "bell.slash.fill" : "bell")
-                    .foregroundStyle(store.isMuted ? Theme.accent : Theme.text)
+            // setting is readable without opening anything. A node room has
+            // three levels rather than on and off; they are in the menu.
+            if !isNodeRoom {
+                Button {
+                    Task { await store.toggleMute(channelID: chat.id) }
+                } label: {
+                    toolIcon(store.isMuted ? "bell.slash.fill" : "bell")
+                        .foregroundStyle(store.isMuted ? Theme.accent : Theme.text)
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(store.isMuted ? AppString("恢复通知") : AppString("设为免打扰"))
             }
-            .buttonStyle(.pressable)
-            .accessibilityLabel(store.isMuted ? AppString("恢复通知") : AppString("设为免打扰"))
 
             Menu {
                 conversationMenuContent
@@ -2284,6 +2448,52 @@ private struct ChatConversationView: View {
 
     @ViewBuilder
     private var conversationMenuContent: some View {
+        if let node = chat.node {
+            nodeRoomMenuContent(node)
+        } else {
+            channelMenuContent
+        }
+    }
+
+    /// A node room's menu: the three levels with the current one checked,
+    /// the node itself, and the way out — which is leaving the node. The
+    /// levels and leaving are a member's; staff reading a room they have not
+    /// joined get only the link to the node.
+    @ViewBuilder
+    private func nodeRoomMenuContent(_ node: ChatNodeInfo) -> some View {
+        if store.nodeRoom?.member == true {
+            Picker("提醒", selection: Binding(
+                get: { store.nodeLevel },
+                set: { level in Task { await store.setNodeLevel(level, chat: chat) } }
+            )) {
+                Label("安静：有人 @ 我才提醒", systemImage: "at").tag("quiet")
+                Label("提醒：新消息都提醒", systemImage: "bell").tag("notify")
+                Label("屏蔽：不提醒，列表里也不显示", systemImage: "bell.slash").tag("off")
+            }
+
+            Divider()
+        }
+
+        Button {
+            app.openNode(slug: node.slug)
+        } label: {
+            Label("查看节点", systemImage: "square.grid.2x2")
+        }
+
+        // The owner cannot leave their own node, here or on its page.
+        if store.nodeRoom?.member == true, store.nodeRoom?.owner != true {
+            Divider()
+
+            Button(role: .destructive) {
+                isConfirmingLeaveNode = true
+            } label: {
+                Label("退出节点", systemImage: "rectangle.portrait.and.arrow.right")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var channelMenuContent: some View {
         // Three kinds, three answers. A one-to-one chat has a person behind it;
         // a group chat and a category channel have a roster, and offering one
         // participant's profile for a group — which is what this did — is just
@@ -2340,7 +2550,38 @@ private struct ChatConversationView: View {
         }
     }
 
+    /// The composer — or, in a node room the reader may read but not post in,
+    /// the reason in its place. An input that takes a message only to have
+    /// the server refuse it is the worse way to find out.
+    @ViewBuilder
     private var messageInputBar: some View {
+        if isNodeRoom, store.nodeRoom?.deny?.isEmpty == false {
+            nodeDenyBar
+        } else {
+            composerBar
+        }
+    }
+
+    /// Redrawn every half minute so 「N 分钟后」 counts down; the store asks
+    /// the server again when the wait is over.
+    private var nodeDenyBar: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            Text(store.nodeDenyText(now: context.date) ?? "")
+                .font(Theme.body(14))
+                .foregroundStyle(Theme.textMuted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+        }
+        .background(Theme.bg.opacity(0.92))
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.divider).frame(height: 1)
+        }
+    }
+
+    private var composerBar: some View {
         VStack(spacing: 0) {
             if let replyTarget {
                 replyBanner(replyTarget)
@@ -3030,15 +3271,16 @@ private struct ChatMessageBubble: View {
                     Label("编辑", systemImage: "pencil")
                 }
             }
-            // Only when the server said this reader can flag it: a direct
-            // message drops some types, your own message drops others, and an
-            // already-flagged one comes back with none.
-            if !message.availableFlags.isEmpty, let onFlag {
+            // The caller passes this only where a report can be made: a node's
+            // group chat, on someone else's message.
+            if let onFlag {
                 Button(action: onFlag) {
                     Label("举报", systemImage: "flag")
                 }
             }
-            if message.canModify, let onDelete {
+            // Likewise only where the server will take it: the author's own,
+            // or anyone's for a manager of the node whose chat this is.
+            if let onDelete {
                 Button(role: .destructive, action: onDelete) {
                     Label("删除", systemImage: "trash")
                 }

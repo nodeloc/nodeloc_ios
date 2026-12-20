@@ -333,6 +333,9 @@ struct PostReportFlow: View {
 struct ReportPostSheet: View {
     let postID: Int
     var isTopic = false
+    /// Set when what is reported is a message in a node's group chat rather
+    /// than a post: same reasons, same sheet, its own endpoint.
+    var chatMessageID: Int?
 
     @Environment(\.dismiss) private var dismiss
     @State private var reasons: [NLReason] = []
@@ -345,7 +348,10 @@ struct ReportPostSheet: View {
     var body: some View {
         NavigationStack {
         VStack(spacing: 0) {
-            ModSheetHeader(title: AppString("举报这个帖子"), onCancel: { dismiss() })
+            ModSheetHeader(
+                title: chatMessageID == nil ? AppString("举报这个帖子") : AppString("举报这条消息"),
+                onCancel: { dismiss() }
+            )
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if isLoading {
@@ -450,11 +456,17 @@ struct ReportPostSheet: View {
         isSubmitting = true
         defer { isSubmitting = false }
         do {
-            try await DiscourseClient().reportPost(postID: postID, reason: selected.key, note: note)
+            if let chatMessageID {
+                try await DiscourseClient().reportChatMessage(messageID: chatMessageID, reason: selected.key, note: note)
+            } else {
+                try await DiscourseClient().reportPost(postID: postID, reason: selected.key, note: note)
+            }
             ToastCenter.shared.show(AppString("举报已提交"))
             dismiss()
         } catch {
-            // 422 names the field; the message is the server's own words.
+            // 422 names the field; the message is the server's own words —
+            // as is a refusal such as the cooldown after reports that did
+            // not hold up, which already says until when.
             errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
