@@ -228,6 +228,7 @@ struct PostComment: Identifiable {
     init(
         id: Int,
         author: String,
+        authorName: String? = nil,
         time: String,
         content: PostContent,
         redEnvelopeClaim: RedEnvelopeClaim? = nil,
@@ -275,6 +276,7 @@ struct PostComment: Identifiable {
         self.hidden = hidden
         self.id = id
         self.author = author
+        self.authorName = authorName
         self.time = time
         self.content = content
         self.redEnvelopeClaim = redEnvelopeClaim
@@ -585,16 +587,21 @@ struct ProfileStat: Identifiable, Hashable {
     }
 
     /// The row in its fixed order, which is also the order the placeholders use.
+    ///
+    /// `reputation` is the reputation total (`/me/reputation`, or the showcase
+    /// for someone else), never the votes-received count from the profile's
+    /// `stats`: the two are different numbers, and drawing votes under 声望 made
+    /// 我的 disagree with the 声望 page it opens.
     static func row(
         points: String,
-        likes: String,
+        reputation: String,
         topics: String,
         posts: String,
         accountAge: String
     ) -> [ProfileStat] {
         [
             ProfileStat(value: points, label: AppString("能量"), isAccented: true),
-            ProfileStat(value: likes, label: AppString("声望"), isAccented: true),
+            ProfileStat(value: reputation, label: AppString("声望"), isAccented: true),
             ProfileStat(value: topics, label: AppString("主题")),
             ProfileStat(value: posts, label: AppString("回复")),
             ProfileStat(value: accountAge, label: AppString("账户年龄"))
@@ -603,7 +610,7 @@ struct ProfileStat: Identifiable, Hashable {
 
     /// Shown while the summary endpoint is still in flight.
     static var placeholders: [ProfileStat] {
-        row(points: "--", likes: "--", topics: "--", posts: "--", accountAge: "--")
+        row(points: "--", reputation: "--", topics: "--", posts: "--", accountAge: "--")
     }
 }
 

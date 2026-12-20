@@ -1144,20 +1144,34 @@ final class TopicStore {
 
         func append(_ post: TopicPost, parent: TopicPost?, depth: Int, isLast: Bool, trails: [Bool], groupID: Int) {
             let kids = post.children ?? []
+            // Worked out ahead of the initializer, each with its type spelled
+            // out, so a mistake in the call is reported as that mistake. With
+            // every `??`, closure and comparison inline, a wrong argument label
+            // came back only as "unable to type-check this expression in
+            // reasonable time".
+            let author: String = post.username ?? ""
+            let postNumber: Int = post.postNumber ?? 0
+            let avatarURL: URL? = post.avatarTemplate.flatMap { client.avatarURL(template: $0, size: 80) }
+            let deletedByModerator: Bool = post.deletedByKind == "moderator"
+            // Revealing replaces the placeholder with the real reply.
+            let isIgnoredPlaceholder: Bool = (post.ignoredPostPlaceholder ?? false)
+                && revealedContent[post.id] == nil
+            let isAcceptedAnswer: Bool = acceptedAnswerPostID == post.id
+            let editCount: Int = max(0, (post.version ?? 1) - 1)
             result.append(
                 PostComment(
                     id: post.id,
-                    author: post.username ?? "",
+                    author: author,
                     authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
                     redEnvelopeClaim: post.redEnvelopeClaim,
                     votes: post.likeCount,
-                    postNumber: post.postNumber ?? 0,
+                    postNumber: postNumber,
                     replyToPostNumber: post.replyToPostNumber,
                     parentAuthor: quotedParentAuthor(for: parent),
                     parentText: quotedParentText(for: parent),
-                    avatarURL: post.avatarTemplate.flatMap { client.avatarURL(template: $0, size: 80) },
+                    avatarURL: avatarURL,
                     nestingDepth: min(depth, 8),
                     isLastSibling: isLast,
                     ancestorTrails: trails,
@@ -1175,19 +1189,17 @@ final class TopicStore {
                     postedVia: post.postedVia,
                     isPinned: pinnedPostIDs.contains(post.id),
                     isDeletedPlaceholder: post.deletedPostPlaceholder ?? false,
-                    deletedByModerator: post.deletedByKind == "moderator",
+                    deletedByModerator: deletedByModerator,
                     deleteReason: post.deleteReason,
-                    // Revealing replaces the placeholder with the real reply.
-                    isIgnoredPlaceholder: (post.ignoredPostPlaceholder ?? false)
-                        && revealedContent[post.id] == nil,
+                    isIgnoredPlaceholder: isIgnoredPlaceholder,
                     isRevealing: revealingPostIDs.contains(post.id),
                     canRecover: post.canRecover ?? false,
                     canEdit: post.canEdit ?? false,
                     canDelete: post.canDelete ?? false,
                     isMine: post.yours ?? false,
-                    isAcceptedAnswer: acceptedAnswerPostID == post.id,
+                    isAcceptedAnswer: isAcceptedAnswer,
                     reportCount: post.reportCount,
-                    editCount: max(0, (post.version ?? 1) - 1)
+                    editCount: editCount
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)
@@ -2103,20 +2115,28 @@ final class TopicStore {
 
             let parent = post.replyToPostNumber.flatMap { postsByNumber[$0] }
             let childPosts = post.postNumber.map { childrenByParent[$0] ?? [] } ?? []
+            // Typed locals for the same reason as in `buildNestedComments`.
+            let author: String = post.username ?? ""
+            let postNumber: Int = post.postNumber ?? 0
+            let avatarURL: URL? = post.avatarTemplate.flatMap { client.avatarURL(template: $0, size: 80) }
+            let deletedByModerator: Bool = post.deletedByKind == "moderator"
+            let isIgnoredPlaceholder: Bool = post.ignoredPostPlaceholder ?? false
+            let isAcceptedAnswer: Bool = acceptedAnswerPostID == post.id
+            let editCount: Int = max(0, (post.version ?? 1) - 1)
             result.append(
                 PostComment(
                     id: post.id,
-                    author: post.username ?? "",
+                    author: author,
                     authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
                     redEnvelopeClaim: post.redEnvelopeClaim,
                     votes: post.likeCount,
-                    postNumber: post.postNumber ?? 0,
+                    postNumber: postNumber,
                     replyToPostNumber: post.replyToPostNumber,
                     parentAuthor: quotedParentAuthor(for: parent),
                     parentText: quotedParentText(for: parent),
-                    avatarURL: post.avatarTemplate.flatMap { client.avatarURL(template: $0, size: 80) },
+                    avatarURL: avatarURL,
                     nestingDepth: min(depth, 8),
                     isLastSibling: isLastSibling,
                     ancestorTrails: ancestorTrails,
@@ -2131,12 +2151,12 @@ final class TopicStore {
                     mobileSource: post.mobileSource,
                     postedVia: post.postedVia,
                     isDeletedPlaceholder: post.deletedPostPlaceholder ?? false,
-                    deletedByModerator: post.deletedByKind == "moderator",
+                    deletedByModerator: deletedByModerator,
                     deleteReason: post.deleteReason,
-                    isIgnoredPlaceholder: post.ignoredPostPlaceholder ?? false,
-                    isAcceptedAnswer: acceptedAnswerPostID == post.id,
+                    isIgnoredPlaceholder: isIgnoredPlaceholder,
+                    isAcceptedAnswer: isAcceptedAnswer,
                     reportCount: post.reportCount,
-                    editCount: max(0, (post.version ?? 1) - 1)
+                    editCount: editCount
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)

@@ -4444,6 +4444,7 @@ final class PublicProfileStore {
     private func applyShowcase(_ loaded: NLUserShowcase) {
         showcase = loaded.showcase
         reputation = loaded.reputation
+        rebuildStats()
     }
 
     /// The nodes they own ahead of the ones they post in, as Android orders
@@ -4514,17 +4515,17 @@ final class PublicProfileStore {
 
     /// Stat row with 能量 first, matching the 我的 page.
     private func rebuildStats() {
-        let core = coreStats ?? ("--", "--", "--")
+        let core = coreStats ?? ("--", "--")
         stats = ProfileStat.row(
             points: pointsTotal == nil ? "--" : compactCount(pointsTotal),
-            likes: core.likes,
+            reputation: reputation.map { "\($0)" } ?? "--",
             topics: core.topics,
             posts: core.posts,
             accountAge: accountAge.isEmpty ? "--" : accountAge
         )
     }
 
-    private var coreStats: (likes: String, topics: String, posts: String)?
+    private var coreStats: (topics: String, posts: String)?
 
     private func apply(response: UserResponse) {
         phase = .loaded
@@ -4571,7 +4572,6 @@ final class PublicProfileStore {
         contribution = (user.topicCount == nil && user.postCount == nil)
             ? nil : (user.topicCount ?? 0) + (user.postCount ?? 0)
         coreStats = (
-            compactCount(user.likesReceived),
             compactCount(user.topicCount),
             compactCount(user.postCount)
         )
@@ -5842,9 +5842,25 @@ final class ProfileStore {
     /// Follower count from discourse-follow.
     var followerCount: Int?
 
-    /// Reputation / topics / replies, kept so `stats` can be rebuilt when the
-    /// 能量 total arrives separately.
-    private var coreStats: (likes: String, topics: String, posts: String)?
+    /// The signed-in reader's reputation, from `GET /api/v1/me/reputation` —
+    /// the same number the 声望 page shows. Nil until it arrives. It is not
+    /// the profile's `votes_received`, which is what this row used to draw
+    /// under 声望: someone with 17 votes and 20 reputation saw 17 here and 20
+    /// one tap later.
+    var reputation: Int?
+
+    /// The 声望 page just read the total again. It reloads every time it
+    /// opens and this header does not, so without this the two drift apart
+    /// whenever reputation is earned between them.
+    func noteReputation(_ value: Int) {
+        guard !isGuest, loaded, reputation != value else { return }
+        reputation = value
+        rebuildStats()
+    }
+
+    /// Topics / replies, kept so `stats` can be rebuilt when the 能量 total
+    /// and the reputation arrive separately.
+    private var coreStats: (topics: String, posts: String)?
 
     /// 签到. The shared check-in does the posting, the toast and the state;
     /// the award lands on the balance at the head of the stat row.
@@ -5871,10 +5887,10 @@ final class ProfileStore {
 
     /// Rebuilds the header stat row with 能量 first, ahead of 声望.
     private func rebuildStats() {
-        let core = coreStats ?? ("--", "--", "--")
+        let core = coreStats ?? ("--", "--")
         stats = ProfileStat.row(
             points: pointsTotal == nil ? "--" : compactCount(pointsTotal),
-            likes: core.likes,
+            reputation: reputation.map { "\($0)" } ?? "--",
             topics: core.topics,
             posts: core.posts,
             accountAge: accountAge.isEmpty ? "--" : accountAge
@@ -6051,6 +6067,7 @@ final class ProfileStore {
         async let recentNodesCall: SidebarCommunitiesResponse? = try? await client.recentlyVisitedNodes()
         async let pointsCall: PointsScoresResponse? = try? await client.pointsTotal(username: username)
         async let upgradeCall: UpgradeProgressReport? = try? await client.upgradeProgress(username: username)
+        async let reputationCall: NLReputation? = try? await client.reputation()
 
         do {
             let response = try await profileCall
@@ -6075,6 +6092,16 @@ final class ProfileStore {
         // waiting for the 能量 tab to be opened.
         if let total = await pointsCall?.totalScores {
             pointsTotal = total
+            rebuildStats()
+        }
+
+        // 声望 sits beside it, and opens the 声望 page: both read the same
+        // endpoint so the two can't disagree. `/me/reputation` answers for the
+        // session, so it is dropped if the page has moved to someone else (a
+        // sign-out or an account switch while it was in flight).
+        if let value = await reputationCall?.reputation,
+           self.username.caseInsensitiveCompare(username) == .orderedSame {
+            reputation = value
             rebuildStats()
         }
 
@@ -6264,6 +6291,7 @@ final class ProfileStore {
         badges = []
         stats = ProfileStat.placeholders
         coreStats = nil
+        reputation = nil
         titleStyle = nil
         flair = nil
         followerCount = nil
@@ -6307,6 +6335,7 @@ final class ProfileStore {
         badges = []
         stats = ProfileStat.placeholders
         coreStats = nil
+        reputation = nil
         titleStyle = nil
         flair = nil
         followerCount = nil
@@ -6363,10 +6392,10 @@ final class ProfileStore {
             pointsHistory = []
             pointsTotal = nil
             pointsLoaded = false
+            reputation = nil
         }
         loadingTab = nil
         coreStats = (
-            compactCount(user.likesReceived),
             compactCount(user.topicCount),
             compactCount(user.postCount)
         )
@@ -6377,7 +6406,6 @@ final class ProfileStore {
         let s = response.userSummary
 
         coreStats = (
-            compactCount(s.likesReceived),
             compactCount(s.topicCount),
             compactCount(s.postCount)
         )
