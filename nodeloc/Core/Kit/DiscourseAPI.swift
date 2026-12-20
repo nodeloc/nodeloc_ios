@@ -792,6 +792,17 @@ struct DiscourseClient {
         return try Self.shaped(["success": true, "joined": false])
     }
 
+    /// Leaving by slug, for a screen that knows the node only that way (its
+    /// group chat). Answers the node's id, for announcing the change.
+    @discardableResult
+    func leaveNode(slug: String) async throws -> Int {
+        try await send("DELETE", "api/v1/nodes/\(Self.pathEscape(slug))/membership")
+        state.setJoined(slug: slug, joined: false)
+        state.invalidateNodes()
+        await loadMyNodes()
+        return state.nodeID(forSlug: slug)
+    }
+
     /// The sections a new node may go under, out of `candidates` (slugs):
     /// `GET /api/v1/node-parents` lists only sections with `open_for_nodes`
     /// (all of them for node admins). It answers at most 10 rows, so when the
@@ -2073,7 +2084,7 @@ struct DiscourseClient {
         state.remember(username: me.user.username, id: me.user.id, avatar: avatar)
         // Three independent counts: asked for together, not one by one.
         async let notificationsCall = try? get("api/v1/notifications", query: [URLQueryItem(name: "limit", value: "1")]) as NLNotifications
-        async let chatCall = try? get("api/v1/chat/unread") as NLUnread
+        async let chatCall = try? get("api/v1/chat/unread", query: Self.withNodeRooms) as NLUnread
         async let balanceCall = try? get("api/v1/points") as NLPointsBalance
         let (notifications, chat, balance) = await (notificationsCall, chatCall, balanceCall)
         return try Self.shaped(DiscourseShape.currentUser(
@@ -2344,10 +2355,41 @@ struct DiscourseClient {
         try await chatChannelsWithRaw().response
     }
 
+    /// Asks for the node rooms as well. The server leaves them out of the
+    /// list, the unread count and the event stream for a client that does
+    /// not say this, so that a build which cannot open one never shows one.
+    nonisolated static let withNodeRooms = [URLQueryItem(name: "nodes", value: "1")]
+
     func chatChannelsWithRaw() async throws -> (response: ChatChannelsResponse, raw: Data) {
-        let overview: NLChatOverview = try await get("api/v1/chat")
+        let overview: NLChatOverview = try await get("api/v1/chat", query: Self.withNodeRooms)
         let data = NodelocJSON.data(DiscourseShape.chatChannels(overview))
         return (try NodelocJSON.decode(ChatChannelsResponse.self, from: data), data)
+    }
+
+    /// A node's group chat by the node's slug: who the reader is in it and
+    /// whether they may post. The first to open one creates its conversation.
+    /// 404 for anyone who may not see it, whatever the reason.
+    func chatNodeRoom(slug: String) async throws -> ChatChannel {
+        let room: NLChatNodeRoom = try await get("api/v1/chat/nodes/\(Self.pathEscape(slug))")
+        return try Self.shaped(DiscourseShape.chatNodeRoom(room))
+    }
+
+    /// The reader's notifications for a node's group chat: `quiet` (only
+    /// when mentioned), `notify` (every message) or `off` (nothing, and the
+    /// room leaves the list). Members only.
+    @discardableResult
+    func setChatNodeLevel(slug: String, level: String) async throws -> Data {
+        try await send("PUT", "api/v1/chat/nodes/\(Self.pathEscape(slug))/level", json: ["level": level])
+    }
+
+    /// Reports a message in a node's group chat; messages elsewhere answer
+    /// as if they did not exist. `reason` is one of the post report reasons.
+    @discardableResult
+    func reportChatMessage(messageID: Int, reason: String, note: String) async throws -> Data {
+        try await send("POST", "api/v1/chat/messages/\(messageID)/reports", json: [
+            "reason": reason,
+            "note": String(note.prefix(500)),
+        ])
     }
 
     private enum ChatTarget {
@@ -2479,7 +2521,11 @@ struct DiscourseClient {
 
     /// Reading the newest page of a conversation marks it read.
     func markAllChatChannelsRead() async throws -> Data {
-        let overview: NLChatOverview = try await get("api/v1/chat")
+        let overview: NLChatOverview = try await get("api/v1/chat", query: Self.withNodeRooms)
+        for room in overview.nodes ?? []
+        where (room.unreadCount ?? 0) > 0 || (room.mentionCount ?? 0) > 0 || room.hasNew == true {
+            _ = try? await http.send("GET", "api/v1/chat/channels/\(room.id)/messages", query: [URLQueryItem(name: "limit", value: "1")])
+        }
         for channel in overview.channels where (channel.unreadCount ?? 0) > 0 && channel.joined == true {
             _ = try? await http.send("GET", "api/v1/chat/channels/\(channel.id)/messages", query: [URLQueryItem(name: "limit", value: "1")])
         }

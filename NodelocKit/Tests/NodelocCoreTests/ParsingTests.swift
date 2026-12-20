@@ -46,12 +46,21 @@ final class ParsingTests: XCTestCase {
     @MainActor
     func testChatEventsRouteToTheirSubscriptions() async {
         let subscribed = ["/chat/4/new-messages", "/chat/5/new-messages", "/chat/4"]
-        let new = NLStreamChatEvent(type: "new", conversation: 4, kind: "direct", message: 10, sender: 2,
+        let new = NLStreamChatEvent(type: "new", conversation: 4, kind: "direct", node: nil, level: nil, message: 10, sender: 2,
                                     senderName: "bob", joined: nil, left: nil, kicked: nil, system: nil, muted: nil, mentioned: nil)
         XCTAssertEqual(Set(MessageBusClient.channels(for: new, among: subscribed)), ["/chat/4/new-messages", "/chat/4"])
-        let resync = NLStreamChatEvent(type: "resync", conversation: nil, kind: nil, message: nil, sender: nil,
+        let resync = NLStreamChatEvent(type: "resync", conversation: nil, kind: nil, node: nil, level: nil, message: nil, sender: nil,
                                        senderName: nil, joined: nil, left: nil, kicked: nil, system: nil, muted: nil, mentioned: nil)
         XCTAssertEqual(MessageBusClient.channels(for: resync, among: subscribed).count, 3)
+        // A node room's first message: nothing is subscribed under its id
+        // yet, so one list subscription has the list read again.
+        let room = NLStreamChatEvent(type: "new", conversation: 9, kind: "node", node: 3, level: nil, message: 11, sender: 2,
+                                     senderName: "bob", joined: nil, left: nil, kicked: nil, system: nil, muted: nil, mentioned: nil)
+        XCTAssertEqual(MessageBusClient.channels(for: room, among: subscribed), ["/chat/4/new-messages"])
+        // Changing a node room's level changes its row, whichever rows are up.
+        let level = NLStreamChatEvent(type: "level", conversation: 9, kind: "node", node: 3, level: "off", message: nil, sender: nil,
+                                      senderName: nil, joined: nil, left: nil, kicked: nil, system: nil, muted: nil, mentioned: nil)
+        XCTAssertEqual(Set(MessageBusClient.channels(for: level, among: subscribed)), ["/chat/4/new-messages", "/chat/5/new-messages"])
     }
 
     // MARK: Post markup

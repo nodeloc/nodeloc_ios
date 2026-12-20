@@ -92,7 +92,13 @@ nonisolated struct SSEParser {
 nonisolated struct NLStreamChatEvent: Codable, Sendable, Equatable {
     let type: String
     let conversation: Int?
+    /// `direct`, `channel`, `group` or `node` (a node's group chat).
     let kind: String?
+    /// The node a node room belongs to; its conversation may have been
+    /// created a moment ago, before any list here has heard of it.
+    let node: Int?
+    /// The reader's setting for a node room, on `level` and `member` events.
+    let level: String?
     let message: Int?
     let sender: Int?
     let senderName: String?
@@ -196,8 +202,11 @@ final class NodelocRealtime {
 
     func connectIfNeeded() {
         guard task == nil, reconnectTask == nil, !handlers.isEmpty, client.auth.isAuthenticated else { return }
+        // `nodes=1` asks for the node rooms' events too; the server leaves
+        // them out for a client that has not said it knows that kind.
         guard let request = try? client.http.makeRequest(
             "GET", "api/v1/notifications/stream",
+            query: [URLQueryItem(name: "nodes", value: "1")],
             headers: ["Accept": "text/event-stream", "Cache-Control": "no-cache"]
         ) else { return }
 
@@ -380,8 +389,11 @@ final class MessageBusClient {
     static func channels(for event: NLStreamChatEvent, among subscribed: [String]) -> [String] {
         if event.type == "resync" { return subscribed.filter { $0.hasPrefix("/chat/") } }
         guard let conversation = event.conversation else { return [] }
-        let listWide: Set<String> = ["updated", "archived", "dissolved", "member", "muted"]
-        return subscribed.filter { channel in
+        // `level` is the reader changing a node room between quiet, notify
+        // and off, here or on another device: the row's badge, or the row
+        // itself, changes with it.
+        let listWide: Set<String> = ["updated", "archived", "dissolved", "member", "muted", "level"]
+        let matched = subscribed.filter { channel in
             // A direct message opened before it existed is subscribed under
             // its stand-in id.
             let parts = channel.split(separator: "/")
@@ -391,6 +403,14 @@ final class MessageBusClient {
             return (matches && (channel.hasSuffix("/new-messages") || parts.count == 2))
                 || (listWide.contains(event.type) && channel.hasSuffix("/new-messages"))
         }
+        // A node room enters the list with its first message, so nothing is
+        // subscribed under its id yet. One list subscription is enough to
+        // have the list read again.
+        if matched.isEmpty, event.type == "new", event.kind == "node",
+           let list = subscribed.first(where: { $0.hasSuffix("/new-messages") }) {
+            return [list]
+        }
+        return matched
     }
 
     func pollTopic(_ topicID: Int, highest: inout [Int: Int]) async {

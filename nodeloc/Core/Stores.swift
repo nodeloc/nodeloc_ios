@@ -1017,6 +1017,10 @@ final class NodeDetailStore {
     var visiblePinnedPosts: [Post] { BlockedUsersStore.shared.visible(pinnedPosts) }
     /// How many online readers the node reports, for the header.
     var onlineCount: Int?
+    /// The node has a group chat that is switched on. Sections have none,
+    /// and a node's owner can turn theirs off. A server that does not send
+    /// `chat_mode` yet reads as no chat.
+    var hasChat = false
     /// Whether this reader can manage the node — the server's own answer, and
     /// what gates the node's review queue.
     var canModerate = false
@@ -1114,6 +1118,7 @@ final class NodeDetailStore {
         guard !slug.isEmpty else { return }
         guard let detail = try? await client.nodeDetail(slug: slug) else { return }
         onlineCount = detail.onlineCount
+        hasChat = detail.node.parentId != nil && (detail.node.chatMode ?? "off") != "off"
         canModerate = detail.permissions?.moderate ?? false
         rules = (detail.rules ?? []).filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         // The node's banner only comes from its own endpoint (top-level
@@ -2613,7 +2618,25 @@ private enum ChatListMapper {
             unread: unreadCount > 0,
             avatarURL: avatarURL(for: channel),
             unreadCount: max(0, messageUnreadCount),
-            threadUnreadCount: threadUnreadCount
+            threadUnreadCount: threadUnreadCount,
+            node: nodeInfo(for: channel)
+        )
+    }
+
+    /// The node side of a node's group chat. For a quiet room the server
+    /// counts mentions and nothing else, so `unread` above is already true
+    /// only when someone @ed the reader — which is all that reaches the tab's
+    /// badge — and the row draws the rest from here.
+    private static func nodeInfo(for channel: ChatChannel) -> ChatNodeInfo? {
+        guard let node = channel.node else { return nil }
+        return ChatNodeInfo(
+            slug: node.slug,
+            colorHex: nonEmpty(node.color) ?? "009966",
+            logoURL: resolvedAvatarURL(node.logoUrl, size: 120),
+            memberCount: node.memberCount,
+            level: node.level ?? "quiet",
+            hasNew: node.hasNew ?? false,
+            mentionCount: node.mentionCount ?? 0
         )
     }
 
@@ -2665,11 +2688,13 @@ private enum ChatListMapper {
     }
 
     private static func avatarLetter(for channel: ChatChannel, name: String) -> String {
-        if !channel.isDirectMessage { return "#" }
+        // A node room wears the node's initial, as the node does everywhere else.
+        if !channel.isDirectMessage, channel.node == nil { return "#" }
         return String(name.prefix(1)).uppercased()
     }
 
     private static func avatarURL(for channel: ChatChannel) -> URL? {
+        if let node = channel.node { return resolvedAvatarURL(node.logoUrl, size: 120) }
         guard channel.isDirectMessage else { return nil }
         return displayUsers(for: channel)
             .compactMap { resolvedAvatarURL($0.avatarTemplate, size: 120) }
@@ -3563,6 +3588,8 @@ final class MessageCenterStore {
             chats[index].unread = false
             chats[index].unreadCount = 0
             chats[index].threadUnreadCount = 0
+            chats[index].node?.hasNew = false
+            chats[index].node?.mentionCount = 0
         }
 
         async let notificationsCall: Data? = try? await client.markNotificationsRead()
@@ -3736,6 +3763,19 @@ final class MessageCenterStore {
         }
     }
 
+    /// A node's group chat, by the node's slug. The row from the inbox when
+    /// the room is listed (it carries the unread marks); otherwise the room's
+    /// own endpoint, which also creates the conversation the first time
+    /// anyone opens it. Throws the server's refusal — 404 for a reader who
+    /// may not open it — for the caller to word.
+    func nodeChat(slug: String) async throws -> Chat {
+        if let existing = chats.first(where: { $0.node?.slug == slug }) {
+            return existing
+        }
+        let channel = try await client.chatNodeRoom(slug: slug)
+        return ChatListMapper.chat(from: channel, displayIndex: 0)
+    }
+
     /// Starts a chat with one or several people.
     ///
     /// The same endpoint either way: `target_usernames[]` with more than one
@@ -3764,6 +3804,9 @@ final class MessageCenterStore {
             chats[index].unread = false
             chats[index].unreadCount = 0
             chats[index].threadUnreadCount = 0
+            // A quiet node room's gray dot and "@N" are its unread marks.
+            chats[index].node?.hasNew = false
+            chats[index].node?.mentionCount = 0
         }
         unreadChat = chats.reduce(0) { $0 + $1.threadUnreadCount + ($1.unread ? 1 : 0) }
         try? await client.markChatChannelRead(channelID: channelID, messageID: messageID)
@@ -4700,6 +4743,15 @@ final class ChatConversationStore {
     var notificationLevel: ChatNotificationLevel = .always
     var counterpart: UserProfileTarget?
     var isDirectMessage = false
+    /// The node side of a node's group chat (节点群): who the reader is in
+    /// the node and whether they may post. Nil for every other kind, and
+    /// until the room's own endpoint has answered.
+    var nodeRoom: ChatChannel.NodeRoom?
+    /// The reader's notifications for a node's group chat: `quiet`, `notify`
+    /// or `off`. Kept apart from `nodeRoom` so the menu's check moves on the
+    /// tap rather than on the server's answer.
+    var nodeLevel = "quiet"
+    private var nodeRoomRefresh: Task<Void, Never>?
     /// Which of the three kinds this is. A group DM and a one-to-one DM are both
     /// `DirectMessage` channels server-side; `chatable.group` is what separates
     /// them, and it decides whether 查看资料 means one person or a member list.
@@ -5440,6 +5492,97 @@ final class ChatConversationStore {
         } catch {
             notificationLevel = previous
             ToastCenter.shared.showError(error)
+        }
+    }
+
+    // MARK: Node rooms
+
+    /// Reads the node side of a node's group chat. The message list says
+    /// nothing about who may post, and a room opened from the node page has
+    /// no row in the inbox to read it from either.
+    func loadNodeRoom(_ chat: Chat) async {
+        guard let slug = chat.node?.slug else {
+            nodeRoom = nil
+            return
+        }
+        nodeLevel = chat.node?.level ?? "quiet"
+        guard let room = try? await client.chatNodeRoom(slug: slug).node else { return }
+        nodeRoom = room
+        nodeLevel = room.level ?? "quiet"
+        scheduleNodeRoomRefresh(chat, room: room)
+    }
+
+    /// Someone who just joined the node waits a few minutes before posting.
+    /// The room is asked again when the wait runs out, so the input comes
+    /// back without the reader leaving and reopening the conversation.
+    private func scheduleNodeRoomRefresh(_ chat: Chat, room: ChatChannel.NodeRoom) {
+        nodeRoomRefresh?.cancel()
+        nodeRoomRefresh = nil
+        guard room.deny == "new_member", let until = DiscourseFormat.date(room.denyUntil) else { return }
+        let wait = max(1, until.timeIntervalSinceNow + 1)
+        nodeRoomRefresh = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            await self?.loadNodeRoom(chat)
+        }
+    }
+
+    /// Why the reader cannot post in this node room, in one sentence; nil
+    /// when they can. `now` is passed in so the minutes count down on screen.
+    func nodeDenyText(now: Date = Date()) -> String? {
+        guard let room = nodeRoom, let deny = room.deny, !deny.isEmpty else { return nil }
+        switch deny {
+        case "new_member":
+            guard let until = DiscourseFormat.date(room.denyUntil) else {
+                return AppString("刚加入节点，过一会儿才能在群里发言")
+            }
+            let minutes = max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
+            return AppString("刚加入节点，\(minutes) 分钟后可以在群里发言")
+        case "managers": return AppString("这个群只有节点的管理者可以发言")
+        case "muted": return AppString("你在这个节点被限制发言")
+        case "read_only": return AppString("这个节点现在是只读的，群里不能发言")
+        case "not_member": return AppString("加入节点之后才能在群里发言")
+        // A reason this build has no words for: the server still refuses the
+        // send, so say that much rather than show an input that cannot work.
+        default: return AppString("现在不能在这个群里发言")
+        }
+    }
+
+    /// Quiet, notify or off for a node's group chat. Applied at once and put
+    /// back if the server refuses.
+    func setNodeLevel(_ level: String, chat: Chat) async {
+        guard let slug = chat.node?.slug, level != nodeLevel else { return }
+        let previous = nodeLevel
+        nodeLevel = level
+        do {
+            try await client.setChatNodeLevel(slug: slug, level: level)
+            switch level {
+            case "notify": ToastCenter.shared.show(AppString("已开启提醒：这个群的新消息都会提醒你"))
+            case "off": ToastCenter.shared.show(AppString("已屏蔽：这个群不再出现在列表里，有人 @ 你也不提醒；从节点页还能进来"))
+            default: ToastCenter.shared.show(AppString("已设为安静：只在有人 @ 你时提醒"))
+            }
+            // The row's badge changes with the level, and `off` takes the
+            // row out of the list altogether.
+            await MessageCenterStore.shared.reload()
+        } catch {
+            nodeLevel = previous
+            ToastCenter.shared.showError(error)
+        }
+    }
+
+    /// Leaves the node, which is the only way out of its group chat: the
+    /// leave-channel call answers 400 for a node room.
+    func leaveNode(chat: Chat) async -> Bool {
+        guard let slug = chat.node?.slug else { return false }
+        do {
+            let nodeID = try await client.leaveNode(slug: slug)
+            NodeMembership.announce(id: nodeID, joined: false)
+            ToastCenter.shared.show(AppString("已退出节点"))
+            await MessageCenterStore.shared.reload()
+            return true
+        } catch {
+            ToastCenter.shared.showError(error)
+            return false
         }
     }
 

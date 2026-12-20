@@ -76,7 +76,11 @@ struct FlagSheet: View {
             PostReportFlow(target: target)
                 .standardSheet([.large])
         } else {
-            chatFlagSheet
+            // A message in a node's group chat, the only chat messages that
+            // can be reported: the same reasons as a post, sent to the
+            // message's own endpoint.
+            ReportPostSheet(postID: target.id, chatMessageID: target.id)
+                .standardSheet([.large])
         }
     }
 

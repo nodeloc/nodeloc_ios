@@ -112,6 +112,51 @@ final class ShapeTests: XCTestCase {
         }
     }
 
+    /// Node rooms (`nodes=1`) sit in the same list as channels, each with
+    /// its `node` object; a quiet one counts mentions only.
+    @MainActor
+    func testChatOverviewShapesNodeRooms() async throws {
+        let json = """
+        {"channels":[],"groups":[],"directs":[],"directs_next":null,"unread_count":3,"nodes":[
+          {"id":41,"slug":"indie","name":"独立开发","color":"#007A52","logo_url":null,"member_count":128,"private":false,
+           "mode":"on","level":"quiet","member":true,"manager":false,"owner":false,"has_new":true,"unread_count":0,
+           "mention_count":1,"excerpt":"上线了","last_sender":"carol","last_message_at":"2026-12-19T10:00:00+08:00"},
+          {"id":42,"slug":"vps","name":"VPS","color":"#1D4ED8","logo_url":"https://cdn.example/vps.png","member_count":9,"private":true,
+           "mode":"managers","level":"notify","member":true,"manager":true,"owner":true,"deny":"new_member",
+           "deny_until":"2026-12-19T10:10:00+08:00","has_new":true,"unread_count":2,"mention_count":0,"excerpt":"",
+           "last_kind":"image","last_sender":"dave","last_message_at":"2026-12-19T09:00:00+08:00"}
+        ]}
+        """
+        let overview = try NodelocJSON.decode(NLChatOverview.self, from: Data(json.utf8))
+        XCTAssertEqual(overview.nodes?.count, 2)
+        let shaped: ChatChannelsResponse = try NodelocJSON.decode(object: DiscourseShape.chatChannels(overview))
+        let quiet = try XCTUnwrap(shaped.publicChannels?.first { $0.id == 41 })
+        XCTAssertFalse(quiet.isDirectMessage)
+        XCTAssertEqual(quiet.title, "独立开发")
+        XCTAssertEqual(quiet.node?.slug, "indie")
+        XCTAssertEqual(quiet.node?.level, "quiet")
+        XCTAssertEqual(quiet.node?.hasNew, true)
+        XCTAssertEqual(quiet.node?.mentionCount, 1)
+        XCTAssertNil(quiet.node?.deny)
+        XCTAssertEqual(shaped.tracking?.state(for: 41)?.unreadCount, 0)
+        XCTAssertEqual(shaped.tracking?.state(for: 41)?.mentionCount, 1)
+        XCTAssertEqual(quiet.lastMessage?.user?.username, "carol")
+
+        let loud = try XCTUnwrap(shaped.publicChannels?.first { $0.id == 42 })
+        XCTAssertEqual(loud.node?.logoUrl, "https://cdn.example/vps.png")
+        XCTAssertEqual(loud.node?.private, true)
+        XCTAssertEqual(loud.node?.owner, true)
+        XCTAssertEqual(loud.node?.deny, "new_member")
+        XCTAssertNotNil(loud.node?.denyUntil)
+        XCTAssertEqual(shaped.tracking?.state(for: 42)?.unreadCount, 2)
+        // Read and written like a channel, by the conversation's id.
+        XCTAssertEqual(NodelocAdapterState.shared.conversations[42]?.kind, .node)
+
+        // An overview from a server that has no node rooms still decodes.
+        let plain = try NodelocJSON.decode(NLChatOverview.self, from: Self.fixture("chat"))
+        XCTAssertNil(plain.nodes)
+    }
+
     @MainActor
     func testChatMessagesComeOldestFirst() async throws {
         let page = try NodelocJSON.decode(NLChatPage.self, from: Self.fixture("channel_messages"))

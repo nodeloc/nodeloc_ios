@@ -532,6 +532,15 @@ struct NodeDetailOverlay: View {
             Label(AppString("节点介绍和规则"), systemImage: "info.circle")
         }
 
+        // The node's group chat: its members are the node's members.
+        if store.hasChat, DiscourseAuth.shared.isAuthenticated {
+            Button {
+                openNodeChat()
+            } label: {
+                Label(AppString("聊天"), systemImage: "bubble.left.and.bubble.right")
+            }
+        }
+
         // A manager's header shows 管理 where 加入 / 已加入 would be, so
         // leaving (for a moderator who isn't the owner) lives here.
         if store.canModerate && store.isJoined && !node.isCreator {
@@ -579,6 +588,28 @@ struct NodeDetailOverlay: View {
                 Label("通知级别", systemImage: store.notificationLevel.icon)
             }
         }
+    }
+
+    /// 聊天: the node's group chat, in the chat tab. This page gets out of the
+    /// way first, as a profile does for a direct message — it may be on the
+    /// page stack's cover, which would sit over the tab it just switched to.
+    ///
+    /// Only the node's members are in the chat, so anyone else is told what
+    /// would let them in rather than sent to a room that will not open. Site
+    /// staff may read a room without joining; whether this reader is one of
+    /// those is the server's to say, so they are let through to ask.
+    private func openNodeChat() {
+        guard store.isJoined || store.canModerate || DiscourseAuth.shared.isStaff else {
+            ToastCenter.shared.show(AppString("加入节点之后才能进群聊天"))
+            return
+        }
+        let slug = store.slug.isEmpty ? node.slug : store.slug
+        if app.pageStack.isEmpty {
+            onClose()
+        } else {
+            app.pageStack.removeAll()
+        }
+        app.openNodeChat(slug: slug)
     }
 
     /// Quotes a topic into a new post, presented from here for the same reason

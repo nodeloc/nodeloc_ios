@@ -359,6 +359,26 @@ struct Chat: Identifiable, Hashable {
     /// New messages in the channel, for the row's badge.
     var unreadCount: Int = 0
     var threadUnreadCount: Int = 0
+    /// Set when the row is a node's group chat (节点群).
+    var node: ChatNodeInfo? = nil
+}
+
+/// The node side of a chat row that is a node's group chat: enough to draw
+/// the row and to ask the server for the rest by the node's slug.
+struct ChatNodeInfo: Hashable {
+    let slug: String
+    let colorHex: String
+    let logoURL: URL?
+    let memberCount: Int?
+    /// The reader's notifications for the room: `quiet`, `notify` or `off`.
+    var level: String
+    /// A quiet room has something new: a gray dot, never a number.
+    var hasNew: Bool
+    /// Unread messages that @ the reader; a quiet room shows these as "@N".
+    var mentionCount: Int
+
+    /// Anything but `notify`: new messages are not counted, only mentions.
+    var isQuiet: Bool { level != "notify" }
 }
 
 struct ChatThreadListItem: Identifiable, Hashable {
@@ -1201,6 +1221,18 @@ final class AppState {
         overlay = nil
         tab = .chat
         chatRequestedUsername = username
+    }
+
+    /// Node whose group chat the node page asked to open. The chat tab
+    /// watches this the way it watches `chatRequestedUsername`.
+    var chatRequestedNodeSlug: String?
+
+    /// 聊天 from a node page. Like a profile, the node page is presented above
+    /// the tabs, so it still has to get itself out of the way.
+    func openNodeChat(slug: String) {
+        overlay = nil
+        tab = .chat
+        chatRequestedNodeSlug = slug
     }
 
     /// A group's PM inbox, pushed on the routed page stack so it opens from
