@@ -2079,6 +2079,14 @@ struct DiscourseClient {
         state.me = me.user
         auth.userID = me.user.id
         auth.isStaff = me.user.isStaff
+        // An admin can rename an account. The name signed in with would stay
+        // in use here otherwise: "is this me" would say no about the reader's
+        // own posts and profile, and their profile would be asked for by a
+        // name that reaches it only until somebody else takes it.
+        if auth.isAuthenticated, auth.username != me.user.username {
+            auth.username = me.user.username
+            NodelocHTTP.onUsernameChanged?()
+        }
         let avatar = me.user.avatarUrl.flatMap { $0.isEmpty ? nil : $0 }
         state.myAvatar = avatar
         state.remember(username: me.user.username, id: me.user.id, avatar: avatar)

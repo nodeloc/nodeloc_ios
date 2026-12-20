@@ -103,6 +103,14 @@ final class DiscourseLogin {
             self.signOut()
         }
         NodelocHTTP.onCookiesChanged = { [weak self] in self?.persistCookies() }
+        NodelocHTTP.onUsernameChanged = { [weak self] in self?.persistUsername() }
+    }
+
+    /// An admin can rename an account, and `/me` then answers with a name
+    /// this device never signed in with. Stored like the one from sign-in,
+    /// so the next launch starts from the name the server knows.
+    private func persistUsername() {
+        if let username = auth.username { store.set(username, for: keychainUser) }
     }
 
     private var client: DiscourseClient { DiscourseClient(baseURL: baseURL, auth: auth) }
