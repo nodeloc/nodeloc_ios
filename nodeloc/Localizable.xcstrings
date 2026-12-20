@@ -7437,6 +7437,16 @@
         }
       }
     },
+    "删除这条消息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this message"
+          }
+        }
+      }
+    },
     "删除这条消息？" : {
       "localizations" : {
         "en" : {
@@ -12024,6 +12034,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Draft deleted"
+          }
+        }
+      }
+    },
+    "已删除这条消息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message deleted"
           }
         }
       }
@@ -21104,6 +21124,16 @@
         }
       }
     },
+    "消息从节点群里删除，举报的人会收到通知。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message is removed from the node chat, and the people who reported it are notified."
+          }
+        }
+      }
+    },
     "消息已删除" : {
       "localizations" : {
         "en" : {
@@ -24458,6 +24488,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Group members"
+          }
+        }
+      }
+    },
+    "群消息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat message"
+          }
+        }
+      }
+    },
+    "群消息举报" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat message report"
+          }
+        }
+      }
+    },
+    "群消息举报 · %lld 人" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat message report · %lld"
           }
         }
       }
@@ -28092,6 +28152,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This message wasn’t sent"
+          }
+        }
+      }
+    },
+    "这条消息留在群里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message stays in the chat."
           }
         }
       }

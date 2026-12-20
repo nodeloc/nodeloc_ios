@@ -265,8 +265,10 @@ final class ReviewQueueStore {
         var done = 0
         for (item, action) in decisions {
             // The server takes a penalty only alongside a finding against the
-            // author; sending it with anything else is 422.
-            let penalty = ["delete_post", "hide_post", "confirm"].contains(action) ? reputationPenalty : nil
+            // author; sending it with anything else is 422 — as it is for a
+            // reported chat message, whatever the finding.
+            let penalty = ["delete_post", "hide_post", "confirm"].contains(action) && item.kind != "chat_report"
+                ? reputationPenalty : nil
             if await resolve(item, action: action, note: note, reputationPenalty: penalty, announce: false) {
                 done += 1
             }
@@ -316,6 +318,13 @@ enum ReviewDecisions {
             [.init(action: "ignore", title: AppString("忽略"), destructive: false),
              .init(action: "flag_link", title: AppString("标为不安全"), destructive: true),
              .init(action: "reject", title: AppString("不成立"), destructive: false)]
+        case "chat_report":
+            // A message in a node's group chat. Upholding the report deletes
+            // the message (`delete_post` is the server's word for that here
+            // too); there is no hiding one, and no reputation penalty.
+            [.init(action: "ignore", title: AppString("忽略"), destructive: false),
+             .init(action: "reject", title: AppString("不成立"), destructive: false),
+             .init(action: "delete_post", title: AppString("删除这条消息"), destructive: true)]
         case "risk_flag" where item.targetType != "post":
             // An account the risk system already acted on: the decision only
             // records whether it was right.
@@ -339,6 +348,7 @@ enum ReviewDecisions {
         case "content_appeal": ("uphold", "restore")
         case "penalty_appeal", "node_restriction_appeal": ("uphold", "lift")
         case "link_report": ("flag_link", "reject")
+        case "chat_report": ("delete_post", "reject")
         case "risk_flag" where item.targetType != "post": ("confirm", "ignore")
         case "report", "risk_flag": ("delete_post", "reject")
         default: nil
@@ -354,6 +364,8 @@ enum ReviewDecisions {
         switch resolution {
         case "approve": return AppString("已通过")
         case "delete_post": return AppString("已删除")
+        // How the server records `delete_post` on a reported chat message.
+        case "delete_message": return AppString("已删除这条消息")
         case "hide_post": return AppString("已隐藏")
         case "reject": return AppString("举报不成立")
         case "ignore": return AppString("已忽略")
@@ -382,6 +394,7 @@ enum ReviewDecisions {
         case "risk_flag": return AppString("风控")
         case "link_report": return AppString("链接")
         case "node_report": return AppString("节点")
+        case "chat_report": return AppString("群消息")
         default: return AppString("举报")
         }
     }
@@ -613,6 +626,10 @@ struct PendingReviewDecision: Identifiable {
         switch action {
         case "reject" where isRule:
             return (AppString("不成立，恢复显示？"), AppString("帖子恢复显示并通知作者。"), false)
+        case "reject" where item.kind == "chat_report":
+            return (AppString("判定举报不成立？"), AppString("这条消息留在群里。"), false)
+        case "delete_post" where item.kind == "chat_report":
+            return (AppString("删除这条消息？"), AppString("消息从节点群里删除，举报的人会收到通知。"), true)
         case "reject":
             return (AppString("判定举报不成立？"), AppString("帖子保持显示；如果它被自动隐藏，会恢复显示。"), false)
         case "ignore":
@@ -646,6 +663,7 @@ struct PendingReviewDecision: Identifiable {
         case "restore": AppString("恢复显示")
         case "lift": AppString("解除处罚")
         case "flag_link": AppString("标为不安全")
+        case "delete_post": AppString("删除")
         default: AppString("确定")
         }
     }

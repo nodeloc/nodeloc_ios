@@ -387,7 +387,10 @@ struct ReviewQueuePage: View {
     /// sheet; every other decision asks first. Nothing is sent on one tap.
     private func decide(_ item: NLReviewQueue.Item, _ action: String) {
         switch action {
-        case "delete_post", "hide_post":
+        // A reported chat message is deleted and nothing more: the server
+        // takes no reputation penalty with it, so it asks first like the
+        // other one-tap decisions rather than opening that sheet.
+        case "delete_post" where item.kind != "chat_report", "hide_post":
             deleteRequest = DeleteRequest(item: item, action: action)
         default:
             pendingDecision = PendingReviewDecision(item: item, action: action)
@@ -595,6 +598,10 @@ struct ReviewCard: View {
         case "node_restriction_appeal": return (AppString("节点处罚申诉"), .purple, "scalemass")
         case "link_report": return (AppString("链接举报"), .amber, "link")
         case "node_report": return (AppString("节点举报"), .amber, "flag")
+        case "chat_report":
+            // A message in a node's group chat: neither a topic nor a reply.
+            let count = item.reportCount ?? item.reports?.count ?? 0
+            return (count > 0 ? AppString("群消息举报 · \(count) 人") : AppString("群消息举报"), .amber, "bubble.left")
         default:
             let count = item.reportCount ?? item.reports?.count ?? 0
             return (count > 0 ? AppString("举报 · \(count) 人") : AppString("举报"), .amber, "flag")
@@ -779,6 +786,13 @@ struct ReviewActionSet {
                 primary: [.init(action: "reject", title: AppString("不成立"), style: .outline),
                           .init(action: "hide_post", title: AppString("隐藏"), style: .grey),
                           .init(action: "delete_post", title: AppString("删除"), style: .brickOutline)],
+                more: [.init(action: "ignore", title: AppString("忽略"), style: .outline)]
+            )
+        case "chat_report":
+            // No hiding a chat message; deleting it is what upholds the report.
+            return ReviewActionSet(
+                primary: [.init(action: "reject", title: AppString("不成立"), style: .outline),
+                          .init(action: "delete_post", title: AppString("删除这条消息"), style: .brickOutline)],
                 more: [.init(action: "ignore", title: AppString("忽略"), style: .outline)]
             )
         default:

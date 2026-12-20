@@ -650,7 +650,8 @@ struct ReportReviewDetailPage: View {
     /// sheet; everything else asks first.
     private func decide(_ action: String) {
         switch action {
-        case "delete_post":
+        // A reported chat message has no reputation penalty to set.
+        case "delete_post" where item.kind != "chat_report":
             deleting = true
         case "hide_post":
             hiding = true
