@@ -1895,6 +1895,30 @@ private struct ChatConversationView: View {
         message.canModify || (isNodeRoom && store.nodeRoom?.manager == true && message.id > 0)
     }
 
+    // The three below are functions rather than ternaries at the call site:
+    // a row is built from a dozen closures in one expression, and choosing
+    // between a closure and nil inline is more than the type checker will
+    // work through in the time it allows itself.
+
+    /// Nothing to quote into when the reader cannot post here.
+    private func replyAction(for message: ChatConversationMessage) -> (() -> Void)? {
+        if isNodeRoom, store.nodeRoom?.deny?.isEmpty == false { return nil }
+        return {
+            replyTarget = message
+            isInputFocused = true
+        }
+    }
+
+    private func deleteAction(for message: ChatConversationMessage) -> (() -> Void)? {
+        guard canDelete(message) else { return nil }
+        return { deleteTargetMessage = message }
+    }
+
+    private func flagAction(for message: ChatConversationMessage) -> (() -> Void)? {
+        guard canReport(message) || !message.availableFlags.isEmpty else { return nil }
+        return { flagTargetMessage = message }
+    }
+
     private var activeMessages: [ChatConversationMessage] {
         store.selectedThread == nil ? store.messages : store.threadMessages
     }
@@ -2049,13 +2073,7 @@ private struct ChatConversationView: View {
                             onOpenImage: { media in
                                 selectedMedia = media
                             },
-                            // Nothing to quote into when the reader cannot post here.
-                            onReply: isNodeRoom && store.nodeRoom?.deny?.isEmpty == false
-                                ? nil
-                                : {
-                                    replyTarget = message
-                                    isInputFocused = true
-                                },
+                            onReply: replyAction(for: message),
                             onOpenQuoted: { quoted in
                                 // Only if it's still loaded; the original can be
                                 // far enough back to be off the page.
@@ -2081,10 +2099,8 @@ private struct ChatConversationView: View {
                                 isShowingEmojiPicker = true
                             },
                             onEdit: { editTarget = message },
-                            onDelete: canDelete(message) ? { deleteTargetMessage = message } : nil,
-                            onFlag: canReport(message) || !message.availableFlags.isEmpty
-                                ? { flagTargetMessage = message }
-                                : nil,
+                            onDelete: deleteAction(for: message),
+                            onFlag: flagAction(for: message),
                             onTogglePin: store.isPinningAvailable
                                 ? {
                                     Task {
