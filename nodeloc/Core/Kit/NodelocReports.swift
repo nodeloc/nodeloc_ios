@@ -88,6 +88,9 @@ nonisolated enum NodelocAuthPaths {
     static let passkeyFinish = "api/v1/auth/passkey"
     static let register = "api/v1/auth/register"
     static let registerEmailCode = "api/v1/auth/register/email-code"
+    /// Asks whether a registration code is right without using it up, so the
+    /// guided sign-up can stop at its 验证 step.
+    static let registerEmailCodeCheck = "api/v1/auth/register/email-code/check"
     static let logout = "api/v1/auth/logout"
     static let providers = "api/v1/auth/providers"
     /// Social sign-in: the provider round trip runs in the system browser

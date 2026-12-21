@@ -269,7 +269,8 @@ final class DiscourseLogin {
         emailCode: String? = nil,
         inviteCode: String? = nil,
         reason: String? = nil,
-        captcha: String? = nil
+        captcha: String? = nil,
+        interests: [Int] = []
     ) async throws -> SignupResult {
         let username = rawUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -290,6 +291,10 @@ final class DiscourseLogin {
         if let inviteCode = inviteCode?.trimmingCharacters(in: .whitespacesAndNewlines), !inviteCode.isEmpty { body["invite_code"] = inviteCode }
         if let reason = reason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty { body["reason"] = reason }
         if let captcha, !captcha.isEmpty { body["captcha"] = captcha }
+        // The interests picked in the sign-up's last step. Left out entirely
+        // when none were picked: a server from before interests refuses a
+        // field it doesn't know.
+        if !interests.isEmpty { body["interests"] = interests }
 
         let result: (data: Data, response: HTTPURLResponse)
         do {
@@ -328,6 +333,20 @@ final class DiscourseLogin {
             try await client.http.send("POST", NodelocAuthPaths.registerEmailCode, body: .json(body))
         } catch let error as DiscourseError where CaptchaFailure.isCaptcha(error) {
             throw AuthError.captchaRequired(ServerFieldErrors.last()["captcha"] ?? error.errorDescription ?? AppString("请先完成人机验证"))
+        }
+    }
+
+    /// Asks whether `code` is the one sent to `email`, without using it up
+    /// (registering still sends it). Throws the server's words for a wrong or
+    /// expired code. False when the server has no such check yet (404): the
+    /// caller moves on and registering does the checking.
+    func checkSignupEmailCode(email: String, code: String) async throws -> Bool {
+        do {
+            try await client.http.send("POST", NodelocAuthPaths.registerEmailCodeCheck, body: .json(["email": email, "code": code]))
+            return true
+        } catch let error as DiscourseError {
+            if let status = error.statusCode, status == 404 || status == 405 { return false }
+            throw AuthError.signupFailed(ServerFieldErrors.last()["email_code"] ?? error.errorDescription ?? AppString("验证码不对"))
         }
     }
 

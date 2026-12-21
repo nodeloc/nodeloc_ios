@@ -233,6 +233,16 @@
         }
       }
     },
+    "%@ · 已选 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld picked"
+          }
+        }
+      }
+    },
     "%@ · 永久" : {
       "localizations" : {
         "en" : {
@@ -1723,6 +1733,16 @@
         }
       }
     },
+    "%lld 秒后可以重新发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resend in %llds"
+          }
+        }
+      }
+    },
     "%lld 秒后重发" : {
       "localizations" : {
         "en" : {
@@ -2102,6 +2122,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After 30 seconds"
+          }
+        }
+      }
+    },
+    "3–20 位字母、数字、下划线、点或短横线，注册后不能改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3–20 letters, numbers, underscores, dots or hyphens. It can't be changed later."
           }
         }
       }
@@ -3212,6 +3242,16 @@
         }
       }
     },
+    "一般" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fair"
+          }
+        }
+      }
+    },
     "一项内容" : {
       "localizations" : {
         "en" : {
@@ -3249,6 +3289,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous image"
+          }
+        }
+      }
+    },
+    "上一步" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
           }
         }
       }
@@ -3662,6 +3712,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No notifications"
+          }
+        }
+      }
+    },
+    "不错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good"
           }
         }
       }
@@ -5158,6 +5218,16 @@
         }
       }
     },
+    "你对什么感兴趣？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What are you into?"
+          }
+        }
+      }
+    },
     "你已发布帖子上的来源会被删除，无法恢复。这不影响以后发帖的设置。" : {
       "localizations" : {
         "en" : {
@@ -6090,6 +6160,16 @@
         }
       }
     },
+    "先填邮箱，我们发一个 6 位验证码给你。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start with your email. We'll send you a 6-digit code."
+          }
+        }
+      }
+    },
     "先用图片链接占位，发布时会转成 Discourse 图片语法。" : {
       "localizations" : {
         "en" : {
@@ -6106,6 +6186,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use a video link as a placeholder; it becomes a Discourse link when you post."
+          }
+        }
+      }
+    },
+    "先跳过，以后再选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip for now"
           }
         }
       }
@@ -6800,6 +6890,16 @@
         }
       }
     },
+    "兴趣标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interests"
+          }
+        }
+      }
+    },
     "其他" : {
       "localizations" : {
         "en" : {
@@ -6927,6 +7027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Confirm password"
+          }
+        }
+      }
+    },
+    "再选 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick %lld more"
           }
         }
       }
@@ -7150,6 +7260,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Created"
+          }
+        }
+      }
+    },
+    "创建你的 nodeloc 账号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create your nodeloc account"
           }
         }
       }
@@ -7573,6 +7693,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Others can't see this post. Editing it sends it back to the moderators."
+          }
+        }
+      }
+    },
+    "别人看到的你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How others see you"
           }
         }
       }
@@ -9146,6 +9276,16 @@
         }
       }
     },
+    "只能用字母、数字、下划线、点或短横线，开头和结尾要是字母或数字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use only letters, numbers, underscores, dots or hyphens, starting and ending with a letter or number"
+          }
+        }
+      }
+    },
     "只能用小写字母、数字和连字符，2 到 12 个字符" : {
       "localizations" : {
         "en" : {
@@ -9537,6 +9677,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enable mailing list mode"
+          }
+        }
+      }
+    },
+    "告诉大家怎么称呼你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell people what to call you"
           }
         }
       }
@@ -10357,6 +10507,16 @@
         }
       }
     },
+    "填了昵称，名字会显示成「昵称 + 用户名」；不填就只显示用户名。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a display name, you appear as display name plus username. Without one, only your username shows."
+          }
+        }
+      }
+    },
     "填了邀请码，你和邀请人都能得到能量奖励。" : {
       "localizations" : {
         "en" : {
@@ -10373,6 +10533,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter the email you signed up with and we'll send you a link to reset your password."
+          }
+        }
+      }
+    },
+    "填邮箱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your email"
           }
         }
       }
@@ -10818,6 +10988,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Days"
+          }
+        }
+      }
+    },
+    "太弱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too weak"
           }
         }
       }
@@ -11325,6 +11505,16 @@
         }
       }
     },
+    "完成注册" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish sign-up"
+          }
+        }
+      }
+    },
     "定时发布" : {
       "localizations" : {
         "en" : {
@@ -11421,6 +11611,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Password reset. Log in with your new password."
+          }
+        }
+      }
+    },
+    "密码强度：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password strength: %@"
           }
         }
       }
@@ -12179,6 +12379,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sent"
+          }
+        }
+      }
+    },
+    "已发送到 %@，10 分钟内有效。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to %@. It's valid for 10 minutes."
           }
         }
       }
@@ -13475,6 +13685,16 @@
         }
       }
     },
+    "已选 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld picked"
+          }
+        }
+      }
+    },
     "已选 %lld 篇" : {
       "localizations" : {
         "en" : {
@@ -14494,6 +14714,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unverified"
+          }
+        }
+      }
+    },
+    "很强" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strong"
           }
         }
       }
@@ -16282,6 +16512,16 @@
         }
       }
     },
+    "换一批不会丢掉已经选好的标签。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shuffling keeps the ones you've picked."
+          }
+        }
+      }
+    },
     "换个关键词，或者" : {
       "localizations" : {
         "en" : {
@@ -16298,6 +16538,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try another type or month."
+          }
+        }
+      }
+    },
+    "换个邮箱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change email"
           }
         }
       }
@@ -16374,6 +16624,16 @@
         }
       }
     },
+    "推荐你加入的节点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nodes you might like to join"
+          }
+        }
+      }
+    },
     "推荐应用" : {
       "comment" : "Title of a sidebar section with links to apps.",
       "extractionState" : "stale",
@@ -16446,6 +16706,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Submit report"
+          }
+        }
+      }
+    },
+    "提交注册申请" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Submit application"
           }
         }
       }
@@ -18862,6 +19132,16 @@
         }
       }
     },
+    "有点简单，加点大小写或数字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A bit too simple. Mix in upper and lower case or numbers."
+          }
+        }
+      }
+    },
     "有的话填上" : {
       "localizations" : {
         "en" : {
@@ -19314,6 +19594,16 @@
         }
       }
     },
+    "查收验证码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your email"
+          }
+        }
+      }
+    },
     "查看" : {
       "localizations" : {
         "en" : {
@@ -19725,6 +20015,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A banner appears at the top of every page and readers can dismiss it themselves. There can only be one banner on the site — setting a new one replaces the old."
+          }
+        }
+      }
+    },
+    "欢迎你，%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome, %@"
           }
         }
       }
@@ -20525,6 +20825,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't find this bookmark; you can sort it in Saved"
+          }
+        }
+      }
+    },
+    "没收到？看看垃圾邮件箱，或者确认邮箱有没有写错。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn't get it? Check your spam folder, or make sure the address is right."
           }
         }
       }
@@ -21818,6 +22128,16 @@
         }
       }
     },
+    "用 10–500 个字说说你为什么想加入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell us why you'd like to join, in 10–500 characters"
+          }
+        }
+      }
+    },
     "用%@上的版本" : {
       "localizations" : {
         "en" : {
@@ -21895,6 +22215,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Username or email"
+          }
+        }
+      }
+    },
+    "用户名是你的唯一标识，昵称可以随时改。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your username is your unique ID. You can change your display name anytime."
           }
         }
       }
@@ -23224,6 +23554,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pinned %1$lld: %2$@"
+          }
+        }
+      }
+    },
+    "第 %lld 步，共 %lld 步" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step %lld of %lld"
           }
         }
       }
@@ -25086,6 +25426,16 @@
         }
       }
     },
+    "至少 3 个字符" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least 3 characters"
+          }
+        }
+      }
+    },
     "至少要保留一种能登录的方式。只剩最后一种时不能断开。" : {
       "localizations" : {
         "en" : {
@@ -25113,6 +25463,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pick %1$lld to %2$lld"
+          }
+        }
+      }
+    },
+    "至少选 %lld 个，首页会先给你推这些内容。之后随时能改。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick at least %lld. Your home feed starts with these, and you can change them anytime."
           }
         }
       }
@@ -25310,6 +25670,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Node colour"
+          }
+        }
+      }
+    },
+    "花两分钟走一遍新人指引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take two minutes for the newcomer guide"
           }
         }
       }
@@ -25939,6 +26309,16 @@
         }
       }
     },
+    "设个密码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set a password"
+          }
+        }
+      }
+    },
     "设为免打扰" : {
       "localizations" : {
         "en" : {
@@ -26121,6 +26501,16 @@
         }
       }
     },
+    "试试这些：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try one of these:"
+          }
+        }
+      }
+    },
     "话题" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -26275,6 +26665,16 @@
         }
       }
     },
+    "请先填一个用户名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a username first"
+          }
+        }
+      }
+    },
     "请先完成人机验证" : {
       "localizations" : {
         "en" : {
@@ -26395,6 +26795,16 @@
         }
       }
     },
+    "请填写有效的邮箱地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid email address"
+          }
+        }
+      }
+    },
     "请填写能量总数和红包个数。" : {
       "localizations" : {
         "en" : {
@@ -26442,6 +26852,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter your password to continue."
+          }
+        }
+      }
+    },
+    "请输入完整的 6 位验证码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter all 6 digits of the code"
           }
         }
       }
@@ -26667,6 +27087,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Account deleted"
+          }
+        }
+      }
+    },
+    "账号已经建好。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account is ready."
+          }
+        }
+      }
+    },
+    "账号已经建好，走完新人指引能领 %lld 能量。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account is ready. Finish the newcomer guide to earn %lld energy."
+          }
+        }
+      }
+    },
+    "账号已经建好，走完新人指引能领 %lld 能量，邀请码也生效了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account is ready. Finish the newcomer guide to earn %lld energy. Your invite code worked too."
+          }
+        }
+      }
+    },
+    "账号已经建好，邀请码也生效了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account is ready, and your invite code worked."
           }
         }
       }
@@ -27726,6 +28186,16 @@
         }
       }
     },
+    "还没有选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None picked yet"
+          }
+        }
+      }
+    },
     "还没有选择。" : {
       "localizations" : {
         "en" : {
@@ -28439,6 +28909,16 @@
         }
       }
     },
+    "进入首页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to home"
+          }
+        }
+      }
+    },
     "进度" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -28778,6 +29258,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selected text becomes the link; with nothing selected, an editable link title is inserted."
+          }
+        }
+      }
+    },
+    "选填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional"
           }
         }
       }
@@ -29460,6 +29950,16 @@
         }
       }
     },
+    "重新发送验证码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resend code"
+          }
+        }
+      }
+    },
     "重新开放" : {
       "localizations" : {
         "en" : {
@@ -30063,6 +30563,16 @@
         }
       }
     },
+    "需要先同意条款才能继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need to agree to the terms to continue"
+          }
+        }
+      }
+    },
     "需要先同意节点管理员守则" : {
       "localizations" : {
         "en" : {
@@ -30326,6 +30836,16 @@
         }
       }
     },
+    "首页会先给你推这些" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your home feed will start with these"
+          }
+        }
+      }
+    },
     "马上公布结果" : {
       "localizations" : {
         "en" : {
@@ -30342,6 +30862,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pixelate"
+          }
+        }
+      }
+    },
+    "验证" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify"
           }
         }
       }
@@ -30392,6 +30922,16 @@
         }
       }
     },
+    "验证码不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That code isn't right"
+          }
+        }
+      }
+    },
     "验证码不正确，请重试。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -30409,6 +30949,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code sent to %@. It's valid for 10 minutes."
+          }
+        }
+      }
+    },
+    "验证码已重新发到 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code sent again to %@"
           }
         }
       }

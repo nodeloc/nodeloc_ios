@@ -205,6 +205,34 @@ nonisolated struct NLUsernameCheck: Codable, Sendable {
     let ok: Bool?
 }
 
+/// `GET /api/v1/interests` (no sign-in needed): the interests a newcomer
+/// picks from in the sign-up's last step, in the order staff arranged them,
+/// named in the reader's language. `min` is how many the step asks for.
+nonisolated struct NLInterests: Codable, Sendable {
+    nonisolated struct Interest: Codable, Sendable, Identifiable, Hashable {
+        let id: Int
+        let name: String
+    }
+    let interests: [Interest]
+    let min: Int?
+    let max: Int?
+}
+
+/// `GET /api/v1/me/interest-nodes`: the nodes behind the interests the reader
+/// picked that they haven't joined, most members first.
+nonisolated struct NLInterestNodes: Codable, Sendable {
+    nonisolated struct Node: Codable, Sendable, Identifiable {
+        let slug: String
+        let name: String?
+        let color: String?
+        let description: String?
+        let logoUrl: String?
+        let memberCount: Int?
+        var id: String { slug }
+    }
+    let nodes: [Node]
+}
+
 nonisolated struct NLAchievements: Codable, Sendable {
     struct Achievement: Codable, Sendable {
         let key: String

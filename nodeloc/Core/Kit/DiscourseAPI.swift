@@ -792,6 +792,15 @@ struct DiscourseClient {
         return try Self.shaped(["success": true, "joined": false])
     }
 
+    /// Joining by slug, for a screen that knows the node only that way (the
+    /// nodes recommended at the end of sign-up).
+    func joinNode(slug: String) async throws {
+        try await send("PUT", "api/v1/nodes/\(Self.pathEscape(slug))/membership")
+        state.setJoined(slug: slug, joined: true)
+        state.invalidateNodes()
+        await loadMyNodes()
+    }
+
     /// Leaving by slug, for a screen that knows the node only that way (its
     /// group chat). Answers the node's id, for announcing the change.
     @discardableResult
@@ -2103,6 +2112,22 @@ struct DiscourseClient {
             unreadMessages: chat?.unreadCount ?? 0,
             balance: balance?.balance
         ))
+    }
+
+    /// The interests offered in the sign-up's last step. Empty when staff
+    /// have set none up — or the server is from before interests, which the
+    /// caller treats the same way: no such step.
+    func signupInterests() async throws -> NLInterests {
+        try await get("api/v1/interests")
+    }
+
+    /// Up to `limit` nodes to suggest right after sign-up, from the interests
+    /// just picked (the most popular open ones when none were).
+    func interestNodes(limit: Int = 3) async throws -> [NLInterestNodes.Node] {
+        let found: NLInterestNodes = try await get("api/v1/me/interest-nodes", query: [
+            URLQueryItem(name: "limit", value: String(limit)),
+        ])
+        return found.nodes
     }
 
     func checkUsername(_ username: String) async throws -> UsernameCheckResponse {
