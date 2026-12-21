@@ -1013,6 +1013,12 @@ nonisolated struct NLLottery: Codable, Sendable {
     /// The reader is in the topic's node (its owner counts); false signed
     /// out. Older servers leave it out.
     let viewerIsMember: Bool?
+    /// 回复后才能参与: buying without a reply standing in the topic gets 403
+    /// `reply_required`. Older servers leave both out.
+    let replyRequired: Bool?
+    /// The reader has replied in the topic; false signed out, and worked out
+    /// only for a `replyRequired` lottery.
+    let viewerReplied: Bool?
     let participantCount: Int?
     let ticketCount: Int?
     let myTickets: Int?

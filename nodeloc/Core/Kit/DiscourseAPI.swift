@@ -1670,6 +1670,7 @@ struct DiscourseClient {
             "max_participants": draft.parsedMaxParticipants ?? 0,
             "min_trust_level": draft.minTrustLevel,
             "members_only": draft.membersOnly,
+            "reply_required": draft.replyRequired,
             "prizes": draft.completeLevels.map { ["name": $0.name, "prize": $0.prize, "quantity": $0.quantity] as [String: Any] },
         ]
         do {

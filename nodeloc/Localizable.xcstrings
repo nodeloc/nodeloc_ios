@@ -6070,6 +6070,26 @@
         }
       }
     },
+    "先回复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply first"
+          }
+        }
+      }
+    },
+    "先在这个主题里回复，才能参与这个抽奖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply in this topic first to enter this lottery"
+          }
+        }
+      }
+    },
     "先用图片链接占位，发布时会转成 Discourse 图片语法。" : {
       "localizations" : {
         "en" : {
@@ -9751,6 +9771,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reply to view"
+          }
+        }
+      }
+    },
+    "回复后才能参与" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply required to enter"
           }
         }
       }
@@ -25483,6 +25513,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fade"
+          }
+        }
+      }
+    },
+    "要先在这个主题里回复才能买票" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People must reply in this topic before they can buy tickets"
           }
         }
       }

@@ -957,6 +957,11 @@ struct PostLottery: Decodable, Identifiable, Equatable {
     /// Whether the viewer is in the topic's node; nil when unknown (a guest,
     /// or the reader's nodes not read yet). Only meaningful with `membersOnly`.
     let viewerIsNodeMember: Bool?
+    /// 回复后才能参与: only people with a reply in the topic buy tickets.
+    let replyRequired: Bool?
+    /// Whether the viewer has replied in the topic; nil when unknown (a
+    /// guest, an older server). Only meaningful with `replyRequired`.
+    let viewerReplied: Bool?
     let drawAt: String?
     let drawnAt: String?
     let status: String?

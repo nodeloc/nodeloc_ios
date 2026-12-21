@@ -552,6 +552,10 @@ enum DiscourseShape {
             // The server's own answer when it sends one; before it did, the
             // reader's nodes as this app knows them.
             "viewer_is_node_member": value(me == nil ? nil : (lottery.viewerIsMember ?? isMember(ofNode: nodeSlug))),
+            "reply_required": lottery.replyRequired ?? false,
+            // Only the server knows; unknown (a guest, an older server) lets
+            // them try and the server has the last word.
+            "viewer_replied": value(me == nil ? nil : lottery.viewerReplied),
             "draw_at": time(lottery.drawAt),
             "drawn_at": time(lottery.drawnAt),
             "status": value(lottery.status),
