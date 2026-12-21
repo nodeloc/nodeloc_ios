@@ -2568,6 +2568,19 @@ struct DiscourseClient {
         try await send("DELETE", "api/v1/chat/messages/\(messageID)")
     }
 
+    /// Who among `usernames` the reader may pull into a group chat: people who
+    /// follow them, or whose direct chat with them has messages from both
+    /// sides (staff may pull anyone). Lowercased. The server answers for at
+    /// most 50 names a call, and refuses the rest of a group pull with 403
+    /// `not_friend` whatever this said.
+    func chatFriends(among usernames: [String]) async throws -> Set<String> {
+        guard !usernames.isEmpty else { return [] }
+        let found: NLChatFriends = try await get("api/v1/chat/friends", query: [
+            URLQueryItem(name: "usernames", value: usernames.prefix(50).joined(separator: ",")),
+        ])
+        return Set(found.friends.map { $0.lowercased() })
+    }
+
     func addUsersToChatChannel(channelID: Int, usernames: [String]) async throws -> Data {
         try await send("POST", "api/v1/chat/groups/\(channelID)/members", json: ["usernames": usernames])
     }

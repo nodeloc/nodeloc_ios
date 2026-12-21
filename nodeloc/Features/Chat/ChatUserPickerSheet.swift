@@ -9,12 +9,26 @@ import SwiftUI
 
 /// Search-and-select over site users.
 ///
-/// One sheet for two jobs — `POST /chat/api/direct-message-channels` takes
-/// `target_usernames[]` and `POST /chat/api/channels/:id/memberships` takes
-/// `usernames[]`, so both callers need exactly this: a set of usernames.
+/// One sheet for two jobs — starting a chat (`POST /api/v1/chat/groups` when
+/// several are picked) and adding to a group (`POST
+/// /api/v1/chat/groups/{id}/members`): both callers need a set of usernames.
+///
+/// A group chat only takes the reader's friends: people who follow them, or
+/// whose direct chat with them has messages from both sides. The sheet asks
+/// the server who qualifies and says so before the request is refused.
 struct ChatUserPickerSheet: View {
+    /// When the friends-only rule applies to what is picked.
+    enum FriendRule {
+        /// Adding to a group: everyone picked has to be a friend.
+        case always
+        /// Starting a chat: one person is a direct message and anyone will
+        /// do; two or more make a group.
+        case whenSeveral
+    }
+
     let title: String
     let confirmLabel: String
+    var friendRule: FriendRule = .whenSeveral
     /// Returns whether it succeeded; a failure keeps the sheet open with the
     /// selection intact.
     let onConfirm: ([String]) async -> Bool
@@ -26,6 +40,10 @@ struct ChatUserPickerSheet: View {
     @State private var isSearching = false
     @State private var isSubmitting = false
     @State private var searchTask: Task<Void, Never>?
+    /// Lowercased username → whether they may be pulled into a group. Absent
+    /// until the server has answered; an older server never answers, and
+    /// then nobody is marked.
+    @State private var friendship: [String: Bool] = [:]
 
     /// The server caps a direct message's participants
     /// (`chat_max_direct_message_users`); this is the site default, and the
@@ -37,8 +55,26 @@ struct ChatUserPickerSheet: View {
             VStack(spacing: 0) {
                 searchField
 
+                Text(friendRule == .always
+                     ? AppString("群聊只能拉关注了你、或和你私信聊过的人")
+                     : AppString("选一个人是私信，选多个人是群聊（只能拉关注了你、或和你私信聊过的人）"))
+                    .font(Theme.body(12))
+                    .foregroundStyle(Theme.textMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+
                 if !selected.isEmpty {
                     selectedStrip
+                }
+
+                if !blockedNames.isEmpty {
+                    Text(AppString("群聊只能拉好友：\(blockedNames.joined(separator: "、")) 没有关注你，也没和你私信聊过。"))
+                        .font(Theme.body(13))
+                        .foregroundStyle(Theme.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 12)
                 }
 
                 resultList
@@ -52,7 +88,7 @@ struct ChatUserPickerSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(confirmLabel) { submit() }
-                        .disabled(selected.isEmpty || isSubmitting)
+                        .disabled(selected.isEmpty || isSubmitting || !blockedNames.isEmpty)
                 }
             }
             .disabled(isSubmitting)
@@ -77,7 +113,21 @@ struct ChatUserPickerSheet: View {
         .padding(.horizontal, 12)
         .frame(height: 40)
         .background(Theme.surface, in: Capsule())
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+    }
+
+    /// Known not to be a friend. Unknown counts as fine: the server has the
+    /// last word.
+    private func isStranger(_ user: DiscourseUser) -> Bool {
+        friendship[user.username.lowercased()] == false
+    }
+
+    /// The picked people who stand in the way of a group.
+    private var blockedNames: [String] {
+        guard friendRule == .always || selected.count > 1 else { return [] }
+        return selected.filter(isStranger).map(\.username)
     }
 
     private var selectedStrip: some View {
@@ -112,8 +162,18 @@ struct ChatUserPickerSheet: View {
             VStack(spacing: 0) {
                 ForEach(results) { user in
                     let isPicked = selected.contains { $0.id == user.id }
+                    let stranger = isStranger(user)
+                    // Adding to a group: a stranger can't be picked at all.
+                    let barred = stranger && friendRule == .always
+                    // Starting a chat: it only matters once picking them
+                    // would make a group, so a lone direct message stays quiet.
+                    let flagged = stranger && (friendRule == .always || selected.contains { $0.id != user.id })
                     Button {
-                        toggle(user)
+                        if barred {
+                            ToastCenter.shared.show(AppString("群聊只能拉关注了你、或和你私信聊过的人"))
+                        } else {
+                            toggle(user)
+                        }
                     } label: {
                         HStack(spacing: 12) {
                             RemoteAvatar(
@@ -130,7 +190,7 @@ struct ChatUserPickerSheet: View {
                                     .font(Theme.body(15, weight: .semibold))
                                     .foregroundStyle(Theme.text)
                                     .lineLimit(1)
-                                Text("@\(user.username)")
+                                Text(flagged ? AppString("没关注你，也没和你私信聊过") : "@\(user.username)")
                                     .font(Theme.body(12))
                                     .foregroundStyle(Theme.textMuted)
                                     .lineLimit(1)
@@ -138,10 +198,13 @@ struct ChatUserPickerSheet: View {
 
                             Spacer(minLength: 0)
 
-                            Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 18))
-                                .foregroundStyle(isPicked ? Theme.accent : Theme.textFaint)
+                            if !barred {
+                                Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(isPicked ? Theme.accent : Theme.textFaint)
+                            }
                         }
+                        .opacity(barred ? 0.45 : 1)
                         .padding(.horizontal, Theme.pagePadding)
                         .padding(.vertical, 11)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -189,6 +252,18 @@ struct ChatUserPickerSheet: View {
             guard !Task.isCancelled else { return }
             results = found
             isSearching = false
+            await loadFriendship(for: found)
+        }
+    }
+
+    /// Asks once per person who of `users` may be pulled into a group. A
+    /// failure (an older server has no such endpoint) leaves them unmarked.
+    private func loadFriendship(for users: [DiscourseUser]) async {
+        let unknown = users.map(\.username).filter { friendship[$0.lowercased()] == nil }
+        guard !unknown.isEmpty,
+              let friends = try? await DiscourseClient().chatFriends(among: unknown) else { return }
+        for name in unknown.prefix(50) {
+            friendship[name.lowercased()] = friends.contains(name.lowercased())
         }
     }
 

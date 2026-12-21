@@ -1724,6 +1724,12 @@ nonisolated struct NLChatGroupMembers: Codable, Sendable {
     let members: [Member]
 }
 
+/// `GET /api/v1/chat/friends`: of the usernames asked about, the ones the
+/// reader may pull into a group chat.
+nonisolated struct NLChatFriends: Codable, Sendable {
+    let friends: [String]
+}
+
 nonisolated struct NLCreatedGroup: Codable, Sendable {
     struct Group: Codable, Sendable { let id: Int }
     let group: Group

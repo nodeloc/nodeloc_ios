@@ -20509,6 +20509,16 @@
         }
       }
     },
+    "没关注你，也没和你私信聊过" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not following you, no direct chat with you"
+          }
+        }
+      }
+    },
     "没找到这条书签，可以在我的收藏里整理" : {
       "localizations" : {
         "en" : {
@@ -24558,6 +24568,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Groups"
+          }
+        }
+      }
+    },
+    "群聊只能拉关注了你、或和你私信聊过的人" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can only add people who follow you or have chatted with you in direct messages"
+          }
+        }
+      }
+    },
+    "群聊只能拉好友：%@ 没有关注你，也没和你私信聊过。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group chats are for friends only. Not following you and no direct chat with you: %@."
           }
         }
       }
@@ -28728,6 +28758,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "refunded deducted reputation"
+          }
+        }
+      }
+    },
+    "选一个人是私信，选多个人是群聊（只能拉关注了你、或和你私信聊过的人）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick one person for a direct message, or several for a group chat (only people who follow you or have chatted with you in direct messages)"
           }
         }
       }
