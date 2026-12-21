@@ -450,6 +450,9 @@ struct LotteryView: View {
         if lottery.membersOnly == true {
             parts.append(AppString("仅本节点成员"))
         }
+        if lottery.replyRequired == true {
+            parts.append(AppString("回复后才能参与"))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -851,6 +854,20 @@ struct LotteryEligibility {
 
     static var joinNodeBlocker: String { AppString("仅本节点成员可参与，加入节点后再来") }
 
+    /// 回复后才能参与 and the server says the reader has no reply in the
+    /// topic. Unknown (nil) lets them try: the server has the last word (403
+    /// `reply_required`).
+    var needsToReply: Bool {
+        lottery.replyRequired == true && lottery.viewerReplied == false
+    }
+
+    /// The blocker a reply would lift: nothing else stands in the way.
+    func blocksOnlyOnReply(now: Date = Date()) -> Bool {
+        needsToReply && blocker(now: now) == Self.replyBlocker
+    }
+
+    static var replyBlocker: String { AppString("先在这个主题里回复，才能参与这个抽奖") }
+
     /// Why the viewer can't buy, or nil when they can.
     func blocker(now: Date = Date()) -> String? {
         if !lottery.isOpen || lottery.isDrawing(now: now) { return AppString("正在开奖") }
@@ -861,6 +878,7 @@ struct LotteryEligibility {
             return AppString("升到\(LotteryText.tierName(need))后才能参与")
         }
         if needsToJoinNode { return Self.joinNodeBlocker }
+        if needsToReply { return Self.replyBlocker }
         if room <= 0 { return AppString("每人最多 \(cap) 张，你已经买满了") }
         if owned == 0 && lottery.isFull { return AppString("参与人数已满") }
         return nil
@@ -902,7 +920,18 @@ struct LotteryActionBar: View {
         let blocker = eligibility.blocker(now: now)
         // Only the node stands in the way: the button joins it instead.
         let joins = onJoinNode != nil && eligibility.blocksOnlyOnNode(now: now)
-        let enabled = blocker == nil || joins
+        // Only a reply stands in the way: the button opens the composer.
+        let replies = eligibility.blocksOnlyOnReply(now: now)
+        let enabled = blocker == nil || joins || replies
+        let icon = joins ? "person.badge.plus" : (replies ? "bubble.left" : "ticket")
+        let title: String
+        if joins {
+            title = AppString("加入本节点")
+        } else if replies {
+            title = AppString("先回复")
+        } else {
+            title = buttonTitle(eligibility, blocker: blocker)
+        }
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("每张 1 能量")
@@ -936,14 +965,16 @@ struct LotteryActionBar: View {
                         await onJoinNode()
                         isJoining = false
                     }
+                } else if replies {
+                    onReply()
                 } else {
                     showsBuy = true
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: joins ? "person.badge.plus" : "ticket")
+                    Image(systemName: icon)
                         .font(.system(size: 15, weight: .semibold))
-                    Text(joins ? AppString("加入本节点") : buttonTitle(eligibility, blocker: blocker))
+                    Text(title)
                 }
                 .font(Theme.body(16, weight: .bold))
                 .foregroundStyle(enabled ? Color.white : Theme.textMuted)

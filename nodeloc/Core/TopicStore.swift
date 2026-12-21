@@ -891,6 +891,12 @@ final class TopicStore {
                 await client.loadMyNodes()
                 await refreshLottery()
             }
+            if case DiscourseError.badResponse(403, _, let code?) = error, code == "reply_required" {
+                // No reply of theirs stands in the topic (never wrote one, or
+                // it was removed since): read the lottery again so the bar
+                // asks for a reply instead of selling.
+                await refreshLottery()
+            }
             return nil
         }
     }
@@ -1328,6 +1334,11 @@ final class TopicStore {
         totalReplyCount += 1
         if redEnvelope != nil, let topic = try? await client.topic(id: topicID) {
             redEnvelope = topic.redEnvelope
+        }
+        // 回复后才能参与: this reply is what the lottery was waiting for, so
+        // ask the server again and let the bar go back to 买票.
+        if lottery?.replyRequired == true, lottery?.viewerReplied != true {
+            await refreshLottery()
         }
 
         // Shares the insertion path with replies that arrive over the bus —

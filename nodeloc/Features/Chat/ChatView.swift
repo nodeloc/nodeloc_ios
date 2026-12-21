@@ -1521,7 +1521,8 @@ private struct ChatConversationView: View {
         .sheet(isPresented: $isShowingAddMembers) {
             ChatUserPickerSheet(
                 title: AppString("添加成员"),
-                confirmLabel: AppString("添加")
+                confirmLabel: AppString("添加"),
+                friendRule: .always
             ) { usernames in
                 await store.addMembers(usernames, channelID: chat.id)
             }

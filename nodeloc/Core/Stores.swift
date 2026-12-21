@@ -5289,7 +5289,11 @@ final class ChatConversationStore {
             ToastCenter.shared.show(usernames.count == 1 ? AppString("已添加成员") : AppString("已添加 \(usernames.count) 位成员"))
             return true
         } catch {
-            errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            // A notice, not `errorText`: that line sits at the foot of the
+            // conversation, under the picker that stays open on a failure,
+            // so the server's reason (not a friend, removed by the owner)
+            // went unread.
+            ToastCenter.shared.showError(error)
             return false
         }
     }

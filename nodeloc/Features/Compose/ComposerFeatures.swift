@@ -278,6 +278,9 @@ nonisolated struct LotteryDraft: Sendable, Equatable {
     /// 仅本节点成员可参与 (`members_only`): only members of the topic's node
     /// (and its owner) may buy tickets.
     var membersOnly = false
+    /// 回复后才能参与 (`reply_required`): only people who have replied in the
+    /// topic may buy tickets.
+    var replyRequired = false
     var drawAt: Date?
     var levels: [LotteryLevel] = [LotteryLevel()]
 
@@ -767,6 +770,14 @@ struct LotterySheet: View {
                                     .font(Theme.body(12))
                                     .foregroundStyle(Theme.textMuted)
                             }
+                        }
+                    }
+                    Toggle(isOn: $working.replyRequired) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("回复后才能参与")
+                            Text("要先在这个主题里回复才能买票")
+                                .font(Theme.body(12))
+                                .foregroundStyle(Theme.textMuted)
                         }
                     }
                 } footer: {
