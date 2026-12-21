@@ -3925,6 +3925,16 @@
         }
       }
     },
+    "为什么要注销（选填，审核的人看得到）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Why are you leaving? (optional, the reviewer sees it)"
+          }
+        }
+      }
+    },
     "为你在此应用内保存数据" : {
       "localizations" : {
         "en" : {
@@ -16781,6 +16791,16 @@
         }
       }
     },
+    "提交之后所有设备都会退出登录。30 天内重新登录，申请就会取消。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Submitting signs you out on every device. Signing in again within 30 days cancels the request."
+          }
+        }
+      }
+    },
     "提交注册申请" : {
       "localizations" : {
         "en" : {
@@ -16809,6 +16829,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Submit appeal"
+          }
+        }
+      }
+    },
+    "提交申请" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Submit request"
+          }
+        }
+      }
+    },
+    "提交申请之后，所有设备都会退出登录。30 天内只要重新登录，申请就自动取消。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once you submit the request, you're signed out on every device. Signing in again within 30 days cancels it automatically."
           }
         }
       }
@@ -20840,26 +20880,6 @@
         }
       }
     },
-    "永久注销" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete permanently"
-          }
-        }
-      }
-    },
-    "永久注销账号" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete account permanently"
-          }
-        }
-      }
-    },
     "永久禁言了" : {
       "localizations" : {
         "en" : {
@@ -21337,32 +21357,22 @@
         }
       }
     },
-    "注销后无法恢复" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deletion can't be undone"
-          }
-        }
-      }
-    },
-    "注销后账号资料会被清空，所有登录失效，关注和屏蔽关系、一对一私信会被删除，并退出群聊和频道。你发过的主题和回复会保留，署名变为已注销的账号。此操作立即生效，不可撤销。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deleting clears your profile, signs you out everywhere, removes your follows, blocks and direct messages, and takes you out of group chats and channels. Your topics and replies stay, signed as a deleted account. This takes effect immediately and can't be undone."
-          }
-        }
-      }
-    },
     "注销所有其它设备" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign out of all other devices"
+          }
+        }
+      }
+    },
+    "注销有 30 天冷静期" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deletion has a 30-day cooling-off period"
           }
         }
       }
@@ -21374,6 +21384,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your deletion request has been sent to the moderators. They'll message you with the outcome."
+          }
+        }
+      }
+    },
+    "注销申请已提交，30 天内重新登录就会取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deletion request submitted. Signing in again within 30 days cancels it."
           }
         }
       }
@@ -21865,6 +21885,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Draws once %lld people enter; below that it's void and energy is refunded"
+          }
+        }
+      }
+    },
+    "满 30 天没有登录过，申请交给管理人员审核，通过之后账号才会注销：账号资料会被清空，关注和屏蔽关系、一对一私信会被删除，并退出群聊和频道。你发过的主题和回复会保留，署名变为已注销的账号。注销之后无法恢复。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you haven't signed in for 30 days, the request goes to the staff for review, and the account is deleted only once they approve it: your profile is cleared, your follows, blocks and direct messages are removed, and you leave group chats and channels. Your topics and replies stay, signed by a deleted account. Deletion can't be undone."
           }
         }
       }
@@ -22592,6 +22622,26 @@
         }
       }
     },
+    "申请注销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request account deletion"
+          }
+        }
+      }
+    },
+    "申请注销账号？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request account deletion?"
+          }
+        }
+      }
+    },
     "申请理由" : {
       "localizations" : {
         "en" : {
@@ -23156,16 +23206,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Confirm"
-          }
-        }
-      }
-    },
-    "确定注销账号？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete your account?"
           }
         }
       }
@@ -27130,16 +27170,6 @@
         }
       }
     },
-    "账号会立即注销且无法恢复。你发过的主题和回复会保留，署名变为已注销的账号。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account will be deleted immediately and can't be recovered. Your topics and replies stay, signed as a deleted account."
-          }
-        }
-      }
-    },
     "账号受到限制" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27168,16 +27198,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your account and everything you posted will be permanently deleted. This can't be undone."
-          }
-        }
-      }
-    },
-    "账号已注销" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account deleted"
           }
         }
       }

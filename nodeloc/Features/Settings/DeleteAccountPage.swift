@@ -7,13 +7,17 @@
 
 import SwiftUI
 
-/// Self-service account deletion: `POST /api/v1/me/deletion {"password": …}`.
+/// Asking for the account to be deleted:
+/// `POST /api/v1/me/deletion {"password": …, "reason": …}`.
 ///
 /// The backend confirms with the current password, or — for an account that
 /// signed up through a social login and never set one — with the username.
-/// It takes effect immediately (no cooling-off period); posts stay, signed by
-/// the anonymised account. Staff (admin/moderator) are refused with a 403 and
-/// a message explaining why, which is shown as-is.
+/// Nothing is deleted then: the call files a request and signs the account
+/// out everywhere. Signing in again within 30 days cancels it; an account
+/// that stays away that long goes to the staff, and only their approval
+/// deletes it (posts stay, signed by the anonymised account). Staff
+/// (admin/moderator) are refused with a 403 and a message explaining why,
+/// which is shown as-is.
 struct DeleteAccountPage: View {
     let onClose: () -> Void
 
@@ -25,10 +29,15 @@ struct DeleteAccountPage: View {
     /// `has_password`); nil until that answers.
     @State private var hasPassword: Bool?
     @State private var confirmation = ""
+    /// Why, for whoever reviews the request. Optional.
+    @State private var reason = ""
+
+    /// The server's limit on the reason, in characters.
+    private static let reasonLimit = 500
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsBar(title: AppString("注销账号"), onClose: onClose)
+            SettingsBar(title: AppString("申请注销"), onClose: onClose)
 
             Form {
                 Group {
@@ -51,26 +60,31 @@ struct DeleteAccountPage: View {
         .disabled(isWorking)
         .task { hasPassword = await Self.accountHasPassword() }
         .alert(
-            AppString("确定注销账号？"),
+            AppString("申请注销账号？"),
             isPresented: $isConfirmingDelete
         ) {
-            Button("永久注销", role: .destructive) {
-                Task { await deleteNow() }
+            Button("提交申请", role: .destructive) {
+                Task { await requestDeletion() }
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("账号会立即注销且无法恢复。你发过的主题和回复会保留，署名变为已注销的账号。")
+            Text("提交之后所有设备都会退出登录。30 天内重新登录，申请就会取消。")
         }
     }
 
     private var warning: some View {
         Section {
         VStack(alignment: .leading, spacing: 10) {
-            Label("注销后无法恢复", systemImage: "exclamationmark.triangle.fill")
+            Label("注销有 30 天冷静期", systemImage: "clock.badge.exclamationmark")
                 .font(Theme.body(15, weight: .semibold))
                 .foregroundStyle(Theme.danger)
 
-            Text("注销后账号资料会被清空，所有登录失效，关注和屏蔽关系、一对一私信会被删除，并退出群聊和频道。你发过的主题和回复会保留，署名变为已注销的账号。此操作立即生效，不可撤销。")
+            Text("提交申请之后，所有设备都会退出登录。30 天内只要重新登录，申请就自动取消。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("满 30 天没有登录过，申请交给管理人员审核，通过之后账号才会注销：账号资料会被清空，关注和屏蔽关系、一对一私信会被删除，并退出群聊和频道。你发过的主题和回复会保留，署名变为已注销的账号。注销之后无法恢复。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -86,12 +100,19 @@ struct DeleteAccountPage: View {
         ) {
             confirmationField
 
+            // Optional, and read by whoever reviews the request.
+            TextField(AppString("为什么要注销（选填，审核的人看得到）"), text: $reason, axis: .vertical)
+                .lineLimit(2...5)
+                .onChange(of: reason) { _, value in
+                    if value.count > Self.reasonLimit { reason = String(value.prefix(Self.reasonLimit)) }
+                }
+
             Button(role: .destructive) {
                 isConfirmingDelete = true
             } label: {
                 rowLabel(
-                    hasPassword == nil ? AppString("检查中…") : AppString("永久注销账号"),
-                    icon: "trash",
+                    hasPassword == nil ? AppString("检查中…") : AppString("申请注销"),
+                    icon: "person.crop.circle.badge.clock",
                     isBusy: hasPassword == nil || isWorking
                 )
             }
@@ -153,7 +174,7 @@ struct DeleteAccountPage: View {
         return envelope.account?.hasPassword ?? true
     }
 
-    private func deleteNow() async {
+    private func requestDeletion() async {
         // The server trims and case-folds the username; a password is sent verbatim.
         let secret = hasPassword == false
             ? confirmation.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -162,10 +183,14 @@ struct DeleteAccountPage: View {
         errorText = nil
         defer { isWorking = false }
         do {
-            try await DiscourseClient().deleteAccount(password: secret)
-            ToastCenter.shared.show(AppString("账号已注销"))
-            // Same teardown the 退出登录 row performs: the session is dead
-            // server-side, so anything still holding it would only 403.
+            try await DiscourseClient().deleteAccount(
+                password: secret,
+                reason: reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+            ToastCenter.shared.show(AppString("注销申请已提交，30 天内重新登录就会取消"))
+            // Same teardown the 退出登录 row performs: the request signed the
+            // account out on every device, so anything still holding the
+            // session would only 401.
             DiscourseLogin.shared.signOut()
             app.overlay = nil
             app.pageStack = []
@@ -173,8 +198,8 @@ struct DeleteAccountPage: View {
             app.isGuest = false
             app.authed = false
         } catch {
-            // Wrong password / username (422), staff refused (403): the
-            // server's own message says which.
+            // Wrong password / username or too long a reason (422), staff
+            // refused (403): the server's own message says which.
             errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }

@@ -2297,12 +2297,21 @@ struct DiscourseClient {
         try await send("PUT", "api/v1/me/primary-group", json: ["group_id": groupID])
     }
 
-    /// `POST /api/v1/me/deletion {"password": …}` → 204. `password` is the
-    /// current password, or the username for an account without one
-    /// (`/me/account` `has_password == false`). 422 wrong secret, 403 staff.
+    /// `POST /api/v1/me/deletion {"password": …, "reason": …}` → 204: asks
+    /// for the account to be deleted. `password` is the current password, or
+    /// the username for an account without one (`/me/account`
+    /// `has_password == false`); `reason` is optional, for the reviewer.
+    /// 422 wrong secret or a reason over 500 characters, 403 staff.
+    ///
+    /// The account is not deleted by this: it is signed out on every device,
+    /// signing in again within 30 days cancels the request, and after that
+    /// the staff decide. An empty reason is left out, which is also the only
+    /// body a server from before the cooling-off period accepts.
     @discardableResult
-    func deleteAccount(password: String) async throws -> Data {
-        try await send("POST", "api/v1/me/deletion", json: ["password": password])
+    func deleteAccount(password: String, reason: String = "") async throws -> Data {
+        var body: [String: Any] = ["password": password]
+        if !reason.isEmpty { body["reason"] = reason }
+        return try await send("POST", "api/v1/me/deletion", json: body)
     }
 
     func featureFlags() async throws -> FeatureFlagConfig {

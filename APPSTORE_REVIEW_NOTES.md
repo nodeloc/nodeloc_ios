@@ -203,10 +203,14 @@ place only, so offering it would be a button that appears to work and doesn't.
 --------------------------------------------------------------------
 GUIDELINE 5.1.1(v) — ACCOUNT DELETION
 --------------------------------------------------------------------
-Settings → Account → "注销账号" (Delete Account). Where the server permits
-self-service deletion it happens immediately in the app; otherwise the app
-submits a deletion request to the moderation team and reports the outcome by
-private message. Deletion is always initiated inside the app.
+Settings → Account → "注销账号" (Delete Account) → "申请注销" (Request
+account deletion). The member confirms with the current password (or the
+username, for an account without one) and may say why. The request signs
+the account out on every device and starts a 30-day cooling-off period:
+signing in again within it cancels the request. An account that has not
+signed in for 30 days goes to the moderation team, and their approval
+deletes it; a refusal is explained by notice and email, and the member may
+ask again. Deletion is always initiated inside the app.
 
 --------------------------------------------------------------------
 BACKGROUND MODE
