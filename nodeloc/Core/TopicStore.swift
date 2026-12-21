@@ -188,6 +188,9 @@ final class TopicStore {
     /// panel the design calls 帖子被移除并扣除声望 — the author, the managers and
     /// everyone else each see the slice the server sent them.
     private(set) var removal: TopicRemoval?
+    /// The original topic, when this one is a repost. The first post then
+    /// holds only what the reposter wrote, and the reader draws this under it.
+    private(set) var repost: RepostOrigin?
     private(set) var acceptedAnswerPostID: Int?
     /// The best answer's floor and author, for the 最佳答案 block when the
     /// reply itself isn't loaded yet.
@@ -349,6 +352,7 @@ final class TopicStore {
             revealedContent = [:]
             revealingPostIDs = []
             removal = nil
+            repost = nil
             acceptedAnswerPostID = nil
             acceptedAnswerPostNumber = nil
             acceptedAnswerUsername = nil
@@ -528,6 +532,7 @@ final class TopicStore {
         canPinTopic = details?.canPinUnpinTopic ?? false
         canBannerTopic = details?.canBannerTopic ?? false
         removal = topic.removal
+        repost = RepostOrigin(topic.repost)
         acceptedAnswerPostID = topic.acceptedAnswer?.postId
         acceptedAnswerPostNumber = topic.acceptedAnswer?.postNumber
         acceptedAnswerUsername = topic.acceptedAnswer?.username

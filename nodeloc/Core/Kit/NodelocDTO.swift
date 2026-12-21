@@ -402,6 +402,38 @@ nonisolated struct NLTopicSummary: Codable, Sendable {
     let reviewItemId: Int?
     /// The topic's special content, for the list's type strip (#41).
     let special: NLTopicSpecial?
+    /// The topic this one reposts, for the embedded card. Nil when the topic
+    /// is not a repost.
+    let repost: NLRepost?
+}
+
+/// `repost` on topic list items and on the topic detail (backend
+/// content/mobile_v3.go): the original topic a repost embeds.
+///
+/// A reader who cannot see the original — it is in a private node, its
+/// author deleted it, a moderator removed it — gets `id`, `state` and
+/// `unavailable` only: no title, author or node, as the web's dashed
+/// placeholder. `state` is `ok`, `gated` (reading threshold the reader does
+/// not meet: the title stays, no media or excerpt), `private`, `deleted` or
+/// `removed`.
+nonisolated struct NLRepost: Codable, Sendable, Hashable {
+    let id: Int
+    let state: String?
+    let unavailable: Bool?
+    let title: String?
+    let nodeSlug: String?
+    let nodeName: String?
+    let author: String?
+    let createdAt: String?
+    let imageUrl: String?
+    /// The original's images and video, the same shape as a list item's own
+    /// `card_media` (2026-12-22): the card plays the original's video.
+    let cardMedia: NLCardMedia?
+    /// The original's excerpt, in the reader's language.
+    let excerpt: String?
+    let voteScore: Int?
+    let replyCount: Int?
+    let adult: Bool?
 }
 
 /// `special` on topic list items (backend content/mobile_v3.go): which kind
@@ -865,6 +897,9 @@ nonisolated struct NLTopicDetail: Codable, Sendable {
         let canAccept: Bool?
         /// Set when a manager hid or deleted the first post.
         let removal: NLRemoval?
+        /// The topic this one reposts (the key is absent otherwise). A
+        /// repost's first post holds only what the reposter wrote.
+        let repost: NLRepost?
         /// `title` is the reader's-language title; when it is a translation,
         /// the original is in `originalTitle`.
         let titleTranslated: Bool?

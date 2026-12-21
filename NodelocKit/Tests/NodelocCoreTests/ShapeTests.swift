@@ -66,6 +66,71 @@ final class ShapeTests: XCTestCase {
         XCTAssertNotNil(detail.topic.notificationLevel)
     }
 
+    /// A repost carries the original topic as `repost`, in lists and in the
+    /// detail: the card's title, media and counts survive the adapter, and an
+    /// original the reader cannot see keeps only its id and state.
+    @MainActor
+    func testRepostCardSurvivesTheAdapter() async throws {
+        try primeNodes()
+        let list = """
+        {"topics":[
+          {"id":19,"title":"转过来看看","excerpt":null,"node_slug":"program","author":"bob","reply_count":0,"vote_score":0,
+           "created_at":"2026-12-22T02:26:43.809071+08:00","first_post_id":59,"viewer_vote":0,"card_media":null,
+           "repost":{"id":2,"state":"ok","title":"原帖的标题","node_slug":"vps","node_name":"VPS","author":"alice",
+                     "created_at":"2026-12-21T15:43:32.662396+08:00","image_url":"https://x/thumb/a.jpg",
+                     "card_media":{"images":[{"url":"https://x/thumb/a.jpg","original_url":"https://x/a.jpg","w":1200,"h":800,"color":"#112233"}],
+                                   "video":{"provider":"upload","id":"aa","url":"https://x/video/aa/master.m3u8","hls_url":"https://x/video/aa/master.m3u8",
+                                            "poster":"https://x/video/aa/poster.jpg","w":720,"h":1280,"duration":31}},
+                     "excerpt":"原帖正文","vote_score":3,"reply_count":4}},
+          {"id":20,"title":"原帖没了","node_slug":"program","author":"bob",
+           "repost":{"id":7,"state":"deleted","unavailable":true,"vote_score":0,"reply_count":0}},
+          {"id":21,"title":"不是转发","node_slug":"program","author":"bob","repost":null}
+        ],"next_offset":null}
+        """
+        let page = try NodelocJSON.decode(NLTopicPage.self, from: Data(list.utf8))
+        let latest: LatestResponse = try NodelocJSON.decode(object: DiscourseShape.latest(page.topics, hasMore: false))
+        let card = try XCTUnwrap(latest.topicList.topics[0].repost)
+        XCTAssertEqual(card.id, 2)
+        XCTAssertEqual(card.state, "ok")
+        XCTAssertEqual(card.title, "原帖的标题")
+        XCTAssertEqual(card.nodeSlug, "vps")
+        XCTAssertEqual(card.author, "alice")
+        XCTAssertEqual(card.excerpt, "原帖正文")
+        XCTAssertEqual(card.voteScore, 3)
+        XCTAssertEqual(card.replyCount, 4)
+        XCTAssertEqual(card.cardMedia?.images?.first?.originalUrl, "https://x/a.jpg")
+        XCTAssertEqual(card.cardMedia?.video?.hlsUrl, "https://x/video/aa/master.m3u8")
+        XCTAssertEqual(card.cardMedia?.video?.duration, 31)
+        // The time parses with the app's own parser, like the row's.
+        XCTAssertNotNil(DiscourseFormat.date(card.createdAt))
+        let gone = try XCTUnwrap(latest.topicList.topics[1].repost)
+        XCTAssertEqual(gone.id, 7)
+        XCTAssertEqual(gone.state, "deleted")
+        XCTAssertEqual(gone.unavailable, true)
+        XCTAssertNil(gone.title)
+        XCTAssertNil(gone.author)
+        XCTAssertNil(latest.topicList.topics[2].repost)
+
+        // The detail carries the same card under `topic.repost`; a topic that
+        // is not a repost has no such key.
+        var detail = try XCTUnwrap(JSONSerialization.jsonObject(with: Self.fixture("topic")) as? [String: Any])
+        var topic = try XCTUnwrap(detail["topic"] as? [String: Any])
+        let plain = try NodelocJSON.decode(NLTopicDetail.self, from: JSONSerialization.data(withJSONObject: detail))
+        let plainResponse: TopicResponse = try NodelocJSON.decode(object: DiscourseShape.topicResponse(plain))
+        XCTAssertNil(plainResponse.repost)
+        topic["repost"] = [
+            "id": 2, "state": "gated", "title": "有门槛的原帖", "node_slug": "vps", "node_name": "VPS", "author": "alice",
+            "created_at": "2026-12-21T15:43:32.662396+08:00", "vote_score": 1, "reply_count": 0,
+        ] as [String: Any]
+        detail["topic"] = topic
+        let reposted = try NodelocJSON.decode(NLTopicDetail.self, from: JSONSerialization.data(withJSONObject: detail))
+        let response: TopicResponse = try NodelocJSON.decode(object: DiscourseShape.topicResponse(reposted))
+        XCTAssertEqual(response.repost?.id, 2)
+        XCTAssertEqual(response.repost?.state, "gated")
+        XCTAssertEqual(response.repost?.title, "有门槛的原帖")
+        XCTAssertNil(response.repost?.cardMedia)
+    }
+
     @MainActor
     func testThreadRebuildsTheReplyTree() async throws {
         let thread = try NodelocJSON.decode(NLThreadPage.self, from: Self.fixture("thread"))

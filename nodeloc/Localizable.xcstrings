@@ -742,6 +742,16 @@
         }
       }
     },
+    "%@ 赞同 · %@ 条评论" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ upvotes · %2$@ comments"
+          }
+        }
+      }
+    },
     "%@ 过期" : {
       "localizations" : {
         "en" : {
@@ -2598,6 +2608,16 @@
         }
       }
     },
+    "NSFW 内容已折叠，到原帖查看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NSFW content is folded. Open the original to see it."
+          }
+        }
+      }
+    },
     "Name" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3044,6 +3064,7 @@
         }
       }
     },
+    "· u/%@" : {},
     "· 可重复" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7972,6 +7993,16 @@
         }
       }
     },
+    "加入那个节点之后才能看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join that node to see it"
+          }
+        }
+      }
+    },
     "加粗文字" : {
       "localizations" : {
         "en" : {
@@ -8324,6 +8355,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This is the original version; there's no previous version to compare."
+          }
+        }
+      }
+    },
+    "原帖在一个私密节点里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original is in a private node"
+          }
+        }
+      }
+    },
+    "原帖已被作者删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original was deleted by its author"
+          }
+        }
+      }
+    },
+    "原帖已被版主移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original was removed by a moderator"
+          }
+        }
+      }
+    },
+    "原帖：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original post: %@"
           }
         }
       }
@@ -19665,6 +19736,16 @@
         }
       }
     },
+    "查看原帖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View original"
+          }
+        }
+      }
+    },
     "查看原文" : {
       "localizations" : {
         "en" : {
@@ -20136,6 +20217,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Body text (optional)"
+          }
+        }
+      }
+    },
+    "正文有阅读门槛" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The body has a reading threshold"
           }
         }
       }
@@ -27592,6 +27683,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Repost"
+          }
+        }
+      }
+    },
+    "转发的人写的话和这里的评论都还在" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What the reposter wrote and the comments here are still around"
+          }
+        }
+      }
+    },
+    "转发自 %@ · %@ 赞同 · %@ 条评论" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reposted from %1$@ · %2$@ upvotes · %3$@ comments"
+          }
+        }
+      }
+    },
+    "转发自 %@ · u/%@ · %@ 赞同 · %@ 条评论" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reposted from %1$@ · u/%2$@ · %3$@ upvotes · %4$@ comments"
           }
         }
       }

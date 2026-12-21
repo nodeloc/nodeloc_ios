@@ -45,6 +45,11 @@ struct CompactTopicRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let origin = post.repost {
+                // A repost: where it came from, in place of the card the
+                // other two styles draw.
+                RepostFromLine(origin: origin)
+            }
             meta
         }
         .padding(.horizontal, 16)

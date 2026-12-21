@@ -251,7 +251,8 @@ enum FeedMapper {
             videoPosterURL: card?.posterURL,
             videoDuration: card?.duration,
             videoAspect: card?.aspect,
-            special: TopicSpecial(topic.special)
+            special: TopicSpecial(topic.special),
+            repost: RepostOrigin(topic.repost)
         )
     }
 }

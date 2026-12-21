@@ -815,6 +815,11 @@ struct PostCard: View {
         VStack(alignment: .leading, spacing: 4) {
             postHeader
             postBody
+            if let origin = post.repost {
+                // A repost: the original with its own media, which opens it.
+                RepostOriginCard(origin: origin)
+                    .padding(.top, 4)
+            }
             // App-iOS-FeedSpCard: the type strip sits between the title and
             // the media.
             if let special = post.special {
