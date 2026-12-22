@@ -1331,6 +1331,11 @@ struct NodeTopicRow: View {
                 tagBadges
             }
 
+            if let origin = post.repost {
+                // A repost: the original with its own media, which opens it.
+                RepostOriginCard(origin: origin)
+            }
+
             if let special = post.special {
                 FeedSpecialStrip(special: special, onOpen: onTap)
             }
@@ -1402,6 +1407,12 @@ struct NodeTopicRow: View {
                 }
             }
             .padding(.top, 4)
+
+            if let origin = post.repost {
+                // A repost: the original, as a card of its own that opens it.
+                RepostOriginCard(origin: origin, style: mode == .card ? .large : .thumbnail)
+                    .padding(.top, 8)
+            }
 
             if let special = post.special {
                 FeedSpecialStrip(special: special, onOpen: onTap)

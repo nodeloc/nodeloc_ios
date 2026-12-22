@@ -121,6 +121,8 @@ struct TopicListItem: Decodable, Identifiable {
     let cardMedia: NLCardMedia?
     /// The topic's lottery / red envelope / poll / trade, for the type strip.
     let special: NLTopicSpecial?
+    /// The original topic, when this one is a repost.
+    let repost: NLRepost?
 }
 
 struct TopicTag: Decodable, Hashable {
@@ -1137,6 +1139,9 @@ struct TopicResponse: Decodable {
     /// Set when a manager hid or deleted the first post. Three audiences see
     /// three slices of it — see `TopicRemoval`.
     let removal: TopicRemoval?
+    /// The original topic, when this one is a repost: the first post holds
+    /// only what the reposter wrote, and this is the card under it.
+    let repost: NLRepost?
 }
 
 /// What a manager did to a topic's first post, and what it cost its author.

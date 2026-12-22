@@ -205,6 +205,34 @@ nonisolated struct NLUsernameCheck: Codable, Sendable {
     let ok: Bool?
 }
 
+/// `GET /api/v1/interests` (no sign-in needed): the interests a newcomer
+/// picks from in the sign-up's last step, in the order staff arranged them,
+/// named in the reader's language. `min` is how many the step asks for.
+nonisolated struct NLInterests: Codable, Sendable {
+    nonisolated struct Interest: Codable, Sendable, Identifiable, Hashable {
+        let id: Int
+        let name: String
+    }
+    let interests: [Interest]
+    let min: Int?
+    let max: Int?
+}
+
+/// `GET /api/v1/me/interest-nodes`: the nodes behind the interests the reader
+/// picked that they haven't joined, most members first.
+nonisolated struct NLInterestNodes: Codable, Sendable {
+    nonisolated struct Node: Codable, Sendable, Identifiable {
+        let slug: String
+        let name: String?
+        let color: String?
+        let description: String?
+        let logoUrl: String?
+        let memberCount: Int?
+        var id: String { slug }
+    }
+    let nodes: [Node]
+}
+
 nonisolated struct NLAchievements: Codable, Sendable {
     struct Achievement: Codable, Sendable {
         let key: String
@@ -374,6 +402,38 @@ nonisolated struct NLTopicSummary: Codable, Sendable {
     let reviewItemId: Int?
     /// The topic's special content, for the list's type strip (#41).
     let special: NLTopicSpecial?
+    /// The topic this one reposts, for the embedded card. Nil when the topic
+    /// is not a repost.
+    let repost: NLRepost?
+}
+
+/// `repost` on topic list items and on the topic detail (backend
+/// content/mobile_v3.go): the original topic a repost embeds.
+///
+/// A reader who cannot see the original — it is in a private node, its
+/// author deleted it, a moderator removed it — gets `id`, `state` and
+/// `unavailable` only: no title, author or node, as the web's dashed
+/// placeholder. `state` is `ok`, `gated` (reading threshold the reader does
+/// not meet: the title stays, no media or excerpt), `private`, `deleted` or
+/// `removed`.
+nonisolated struct NLRepost: Codable, Sendable, Hashable {
+    let id: Int
+    let state: String?
+    let unavailable: Bool?
+    let title: String?
+    let nodeSlug: String?
+    let nodeName: String?
+    let author: String?
+    let createdAt: String?
+    let imageUrl: String?
+    /// The original's images and video, the same shape as a list item's own
+    /// `card_media` (2026-12-22): the card plays the original's video.
+    let cardMedia: NLCardMedia?
+    /// The original's excerpt, in the reader's language.
+    let excerpt: String?
+    let voteScore: Int?
+    let replyCount: Int?
+    let adult: Bool?
 }
 
 /// `special` on topic list items (backend content/mobile_v3.go): which kind
@@ -837,6 +897,9 @@ nonisolated struct NLTopicDetail: Codable, Sendable {
         let canAccept: Bool?
         /// Set when a manager hid or deleted the first post.
         let removal: NLRemoval?
+        /// The topic this one reposts (the key is absent otherwise). A
+        /// repost's first post holds only what the reposter wrote.
+        let repost: NLRepost?
         /// `title` is the reader's-language title; when it is a translation,
         /// the original is in `originalTitle`.
         let titleTranslated: Bool?

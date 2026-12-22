@@ -1047,6 +1047,14 @@ struct PostDetailOverlay: View {
                     )
                 }
 
+                // A repost: the original, under whatever the reposter wrote.
+                // The row's copy shows at once and the loaded topic's, which
+                // is current, takes over.
+                if topic.removal == nil, let origin = topic.repost ?? post.repost {
+                    RepostOriginCard(origin: origin)
+                        .padding(.top, topic.content.isEmpty ? 0 : 14)
+                }
+
                 if let trade = topic.trade {
                     TradeCard(
                         trade: trade,

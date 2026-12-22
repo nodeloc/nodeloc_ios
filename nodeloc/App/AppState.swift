@@ -80,6 +80,9 @@ struct Post: Identifiable {
     var videoAspect: CGFloat? = nil
     /// The lottery / poll / red envelope / trade the topic carries, if any.
     var special: TopicSpecial? = nil
+    /// The original topic, when this one is a repost: the row draws it as a
+    /// card under its own title (`RepostOriginCard`).
+    var repost: RepostOrigin? = nil
 
     /// The topic this row points at. The id-only form redirects to the
     /// canonical slug URL, which is all a repost or a report needs.

@@ -111,6 +111,17 @@ enum DiscourseShape {
         return object
     }
 
+    /// `repost` back into the snake-cased shape the list and topic decoders
+    /// expect, with its time normalised like every other one.
+    static func repostObject(_ repost: NLRepost) -> Any {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        guard let data = try? encoder.encode(repost),
+              var object = (try? JSONSerialization.jsonObject(with: data)) as? Object else { return NSNull() }
+        if repost.createdAt != nil { object["created_at"] = time(repost.createdAt) }
+        return object
+    }
+
     static func topicListItem(_ topic: NLTopicSummary) -> Object {
         let nodeID = state.nodeID(forSlug: topic.nodeSlug)
         state.setNode(slug: topic.nodeSlug, topicID: topic.id)
@@ -142,6 +153,7 @@ enum DiscourseShape {
         ]
         if let image = topic.imageUrl { object["image_url"] = image }
         if let media = topic.cardMedia { object["card_media"] = cardMediaObject(media) }
+        if let repost = topic.repost { object["repost"] = repostObject(repost) }
         // The first post's id and the reader's vote let the row vote in place.
         if let firstPost = topic.firstPostId {
             let viewerVote = state.overrides(for: firstPost)?.viewerVote ?? topic.viewerVote ?? 0
@@ -418,6 +430,9 @@ enum DiscourseShape {
         }
         if let removal = topic.removal {
             object["removal"] = self.removal(removal)
+        }
+        if let repost = topic.repost {
+            object["repost"] = repostObject(repost)
         }
         return object
     }

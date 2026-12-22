@@ -792,6 +792,15 @@ struct DiscourseClient {
         return try Self.shaped(["success": true, "joined": false])
     }
 
+    /// Joining by slug, for a screen that knows the node only that way (the
+    /// nodes recommended at the end of sign-up).
+    func joinNode(slug: String) async throws {
+        try await send("PUT", "api/v1/nodes/\(Self.pathEscape(slug))/membership")
+        state.setJoined(slug: slug, joined: true)
+        state.invalidateNodes()
+        await loadMyNodes()
+    }
+
     /// Leaving by slug, for a screen that knows the node only that way (its
     /// group chat). Answers the node's id, for announcing the change.
     @discardableResult
@@ -2105,6 +2114,22 @@ struct DiscourseClient {
         ))
     }
 
+    /// The interests offered in the sign-up's last step. Empty when staff
+    /// have set none up — or the server is from before interests, which the
+    /// caller treats the same way: no such step.
+    func signupInterests() async throws -> NLInterests {
+        try await get("api/v1/interests")
+    }
+
+    /// Up to `limit` nodes to suggest right after sign-up, from the interests
+    /// just picked (the most popular open ones when none were).
+    func interestNodes(limit: Int = 3) async throws -> [NLInterestNodes.Node] {
+        let found: NLInterestNodes = try await get("api/v1/me/interest-nodes", query: [
+            URLQueryItem(name: "limit", value: String(limit)),
+        ])
+        return found.nodes
+    }
+
     func checkUsername(_ username: String) async throws -> UsernameCheckResponse {
         do {
             let _: NLUsernameCheck = try await get("api/v1/auth/username-check", query: [URLQueryItem(name: "username", value: username)])
@@ -2272,12 +2297,21 @@ struct DiscourseClient {
         try await send("PUT", "api/v1/me/primary-group", json: ["group_id": groupID])
     }
 
-    /// `POST /api/v1/me/deletion {"password": …}` → 204. `password` is the
-    /// current password, or the username for an account without one
-    /// (`/me/account` `has_password == false`). 422 wrong secret, 403 staff.
+    /// `POST /api/v1/me/deletion {"password": …, "reason": …}` → 204: asks
+    /// for the account to be deleted. `password` is the current password, or
+    /// the username for an account without one (`/me/account`
+    /// `has_password == false`); `reason` is optional, for the reviewer.
+    /// 422 wrong secret or a reason over 500 characters, 403 staff.
+    ///
+    /// The account is not deleted by this: it is signed out on every device,
+    /// signing in again within 30 days cancels the request, and after that
+    /// the staff decide. An empty reason is left out, which is also the only
+    /// body a server from before the cooling-off period accepts.
     @discardableResult
-    func deleteAccount(password: String) async throws -> Data {
-        try await send("POST", "api/v1/me/deletion", json: ["password": password])
+    func deleteAccount(password: String, reason: String = "") async throws -> Data {
+        var body: [String: Any] = ["password": password]
+        if !reason.isEmpty { body["reason"] = reason }
+        return try await send("POST", "api/v1/me/deletion", json: body)
     }
 
     func featureFlags() async throws -> FeatureFlagConfig {

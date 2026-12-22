@@ -374,6 +374,12 @@ struct FeedTopicRowContent: View {
             }
             .padding(.top, 4)
 
+            if let origin = post.repost {
+                // A repost: the original, as a card of its own that opens it.
+                RepostOriginCard(origin: origin, style: .thumbnail)
+                    .padding(.top, 8)
+            }
+
             if let special = post.special {
                 FeedSpecialStrip(special: special, onOpen: onTap)
                     .padding(.top, 8)
