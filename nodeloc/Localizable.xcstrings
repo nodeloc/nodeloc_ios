@@ -30977,16 +30977,6 @@
         }
       }
     },
-    "首页会先给你推这些" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your home feed will start with these"
-          }
-        }
-      }
-    },
     "马上公布结果" : {
       "localizations" : {
         "en" : {
