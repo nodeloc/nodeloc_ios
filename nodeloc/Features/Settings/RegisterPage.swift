@@ -28,12 +28,14 @@
 //    only when the server asks for it (registration review on, answered as a
 //    `reason` field error) — there is no public flag; the password rule is
 //    the server's: at least 10 characters;
-//  - 兴趣: `GET /api/v1/interests` lists what can be picked, 12 at a time,
-//    and registering carries the ids (`interests`). With nothing to pick —
-//    none set up, or a server from before interests — there are three steps
-//    and no `interests` is sent;
-//  - 欢迎: signed in by now. The picked interests, up to three nodes behind
-//    them to join (`GET /api/v1/me/interest-nodes`), 进入首页 and the way to
+//  - 兴趣: `GET /api/v1/interests` lists what can be picked — the site's
+//    tags, hot and cold ones already mixed, in a new order on every load —
+//    shown 12 at a time. What is picked sits in a row of its own above the
+//    batch on offer, and registering carries the ids (`interests`). With
+//    nothing to pick — a server from before interests — there are three
+//    steps and no `interests` is sent;
+//  - 欢迎: signed in by now. Up to three nodes to join, chosen from what was
+//    picked (`GET /api/v1/me/interest-nodes`), 进入首页 and the way to
 //    新人指引. The host is told about the sign-in when this screen is left.
 //
 //  A field the server refuses at the end goes back to the step that owns it.
@@ -100,10 +102,11 @@ struct RegisterPage: View {
     /// Picked ids, in the order they were picked.
     @State private var picks: [Int] = []
     @State private var batch = 0
+    /// Picks taken back since the last 换一批, newest first: they lead the batch on offer.
+    @State private var returned: [Int] = []
 
     // 欢迎
     @State private var welcomeName = ""
-    @State private var pickedNames: [String] = []
     @State private var inviteUsed = false
     @State private var guideEnergy = 0
     @State private var suggestedNodes: [NLInterestNodes.Node] = []
@@ -629,7 +632,7 @@ struct RegisterPage: View {
                     .foregroundStyle(picks.count >= minPicks ? Theme.accent : Theme.textMuted)
                 Spacer(minLength: 12)
                 if batchCount > 1 {
-                    Button { withAnimation(.easeOut(duration: 0.15)) { batch += 1 } } label: {
+                    Button { withAnimation(.easeOut(duration: 0.15)) { nextBatch() } } label: {
                         Label(AppString("换一批"), systemImage: "arrow.clockwise")
                             .font(Theme.body(14, weight: .bold))
                             .foregroundStyle(Theme.text)
@@ -644,8 +647,20 @@ struct RegisterPage: View {
             .frame(minHeight: 36)
             .padding(.bottom, 12)
 
+            // What is picked sits in a row of its own above what is on offer; a tap takes it back.
+            if !chosenInterests.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(chosenInterests) { interest in interestChip(interest) }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(AppString("已选 \(picks.count) 个"))
+
+                Rectangle().fill(Theme.divider).frame(height: 1)
+                    .padding(.vertical, 12)
+            }
+
             FlowLayout(spacing: 8) {
-                ForEach(shownInterests) { interest in interestChip(interest) }
+                ForEach(offeredInterests) { interest in interestChip(interest) }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(AppString("兴趣标签"))
@@ -677,14 +692,28 @@ struct RegisterPage: View {
         max(1, (interests.count + Self.batchSize - 1) / Self.batchSize)
     }
 
-    /// The picked ones that aren't in this batch first, then this batch: 换一批
-    /// changes what's on offer, never what's picked.
-    private var shownInterests: [NLInterests.Interest] {
+    /// The picks, in the order they were made: 换一批 changes what's on offer,
+    /// never what's picked.
+    private var chosenInterests: [NLInterests.Interest] {
+        picks.compactMap { id in interests.first { $0.id == id } }
+    }
+
+    /// What is on offer under the picks: picks just taken back first, then
+    /// this batch, without anything picked. The server deals the list already
+    /// mixed, so walking it batch by batch never repeats.
+    private var offeredInterests: [NLInterests.Interest] {
         let start = (batch % batchCount) * Self.batchSize
         let current = Array(interests.dropFirst(start).prefix(Self.batchSize))
         let currentIDs = Set(current.map(\.id))
-        let kept = interests.filter { picks.contains($0.id) && !currentIDs.contains($0.id) }
-        return kept + current
+        let back = returned
+            .filter { !currentIDs.contains($0) }
+            .compactMap { id in interests.first { $0.id == id } }
+        return (back + current).filter { !picks.contains($0.id) }
+    }
+
+    private func nextBatch() {
+        batch += 1
+        returned = []
     }
 
     private func interestChip(_ interest: NLInterests.Interest) -> some View {
@@ -711,8 +740,13 @@ struct RegisterPage: View {
         withAnimation(.easeOut(duration: 0.15)) {
             if let index = picks.firstIndex(of: interest.id) {
                 picks.remove(at: index)
+                returned.removeAll { $0 == interest.id }
+                returned.insert(interest.id, at: 0)
             } else if picks.count < maxPicks {
                 picks.append(interest.id)
+                returned.removeAll { $0 == interest.id }
+                // The batch on offer was picked clean: deal the next one.
+                if offeredInterests.isEmpty, batchCount > 1 { nextBatch() }
             }
         }
     }
@@ -742,7 +776,6 @@ struct RegisterPage: View {
             .frame(maxWidth: .infinity)
             .padding(.bottom, 22)
 
-            if !pickedNames.isEmpty { pickedBox.padding(.bottom, 18) }
             if !suggestedNodes.isEmpty { nodeList.padding(.bottom, 4) }
 
             primaryButton(AppString("进入首页"), busy: false) { finish(openGuide: false) }
@@ -764,27 +797,6 @@ struct RegisterPage: View {
         case (false, true): return AppString("账号已经建好，邀请码也生效了。")
         case (false, false): return AppString("账号已经建好。")
         }
-    }
-
-    private var pickedBox: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(AppString("首页会先给你推这些"))
-                .font(Theme.body(13))
-                .foregroundStyle(Theme.textMuted)
-            FlowLayout(spacing: 8) {
-                ForEach(pickedNames, id: \.self) { name in
-                    Text(name)
-                        .font(Theme.body(13, weight: .bold))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Theme.accent.opacity(0.1), in: Capsule())
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var nodeList: some View {
@@ -1206,7 +1218,6 @@ struct RegisterPage: View {
     private func welcome(picked: [Int]) {
         usernameCheck?.cancel()
         welcomeName = trimmedNickname.isEmpty ? "u/" + trimmedUsername : trimmedNickname
-        pickedNames = picked.compactMap { id in interests.first { $0.id == id }?.name }
         inviteUsed = !inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         go(.done)
         Task {
