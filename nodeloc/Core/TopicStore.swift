@@ -155,8 +155,11 @@ final class TopicStore {
 
     /// Posts switched to their original by the reader.
     private var originalShownPostIDs: Set<Int> = []
-    /// Translations fetched with 翻译 (`POST /posts/{id}/translation`).
-    private var requestedTranslations: [Int: (content: PostContent, title: String?, sourceName: String?)] = [:]
+    /// Translations fetched from the language menu
+    /// (`POST /posts/{id}/translation`), by post and language.
+    private var requestedTranslations: [Int: [String: (content: PostContent, title: String?, sourceName: String?)]] = [:]
+    /// The language picked for a post; the reader's own when it has none.
+    private var pickedLocales: [Int: String] = [:]
     private var translatingPostIDs: Set<Int> = []
     /// Posts the server said are already in the reader's language.
     private var sameLanguagePostIDs: Set<Int> = []
@@ -169,7 +172,7 @@ final class TopicStore {
     /// The title to show: the original while the first post shows its own.
     var shownTitle: String? {
         guard let id = firstPostID, originalShownPostIDs.contains(id) else {
-            return firstPostID.flatMap { requestedTranslations[$0]?.title }
+            return firstPostID.flatMap { requestedTranslation(for: $0)?.title }
         }
         return originalTitle
     }
@@ -643,35 +646,61 @@ final class TopicStore {
         if post.deletedPostPlaceholder == true || post.hidden == true || post.ignoredPostPlaceholder == true {
             return nil
         }
-        let showingOriginal = originalShownPostIDs.contains(post.id)
-        if let requested = requestedTranslations[post.id] {
-            return PostTranslation(sourceName: requested.sourceName ?? post.sourceName, state: .translated(showingOriginal: showingOriginal))
+        let reader = Self.readerLocale
+        let requested = requestedTranslations[post.id] ?? [:]
+        let hasReaderVersion = hasServerTranslation(post, isFirst: isFirst) || requested[reader] != nil
+        let isSignedIn = DiscourseAuth.shared.isAuthenticated
+        if !hasReaderVersion, requested.isEmpty, !translatingPostIDs.contains(post.id) {
+            guard isSignedIn, let source = post.sourceLocale,
+                  !sameLanguagePostIDs.contains(post.id),
+                  !Self.sameLanguage(source, reader) else { return nil }
         }
-        if (post.translated == true && post.originalCooked != nil) || (isFirst && originalTitle != nil) {
-            return PostTranslation(sourceName: post.sourceName, state: .translated(showingOriginal: showingOriginal))
+
+        // Translating is for signed-in readers; a guest gets what is there.
+        var languages = ServerLanguage.all.filter { language in
+            if language.code == reader { return true }
+            guard isSignedIn else { return false }
+            return post.sourceLocale.map { !Self.sameLanguage($0, language.code) } ?? true
         }
-        if translatingPostIDs.contains(post.id) {
-            return PostTranslation(sourceName: post.sourceName, state: .translating)
+        if let own = languages.firstIndex(where: { $0.code == reader }) {
+            languages.insert(languages.remove(at: own), at: 0)
         }
-        if DiscourseAuth.shared.isAuthenticated,
-           let source = post.sourceLocale,
-           !sameLanguagePostIDs.contains(post.id),
-           !Self.sameLanguage(source, Self.readerLocale) {
-            return PostTranslation(sourceName: post.sourceName, state: .offer)
-        }
-        return nil
+        // Nothing translated on screen yet counts as the original.
+        let picked = pickedLocales[post.id] ?? reader
+        let isShowingOriginal = originalShownPostIDs.contains(post.id)
+            || (requested[picked] == nil && !(picked == reader && hasReaderVersion))
+        return PostTranslation(
+            sourceName: requested.values.lazy.compactMap(\.sourceName).first
+                ?? post.sourceName
+                ?? ServerLanguage.all.first { $0.code == post.sourceLocale }?.name,
+            languages: languages,
+            readyCount: 1 + Set(requested.keys).union(hasReaderVersion ? [reader] : []).count,
+            shownLocale: isShowingOriginal ? nil : picked,
+            isTranslating: translatingPostIDs.contains(post.id)
+        )
+    }
+
+    /// Whether the server sent the post in the reader's language along with
+    /// its original.
+    private func hasServerTranslation(_ post: TopicPost, isFirst: Bool) -> Bool {
+        (post.translated == true && post.originalCooked != nil) || (isFirst && originalTitle != nil)
+    }
+
+    /// The fetched translation in the language picked for this post.
+    private func requestedTranslation(for postID: Int) -> (content: PostContent, title: String?, sourceName: String?)? {
+        requestedTranslations[postID]?[pickedLocales[postID] ?? Self.readerLocale]
     }
 
     /// The body to draw: the original when switched to it, a requested
     /// translation, a revealed ignored reply, else what the server sent.
     private func displayContent(for post: TopicPost) -> PostContent {
         if originalShownPostIDs.contains(post.id) {
-            if requestedTranslations[post.id] == nil, post.translated == true, let original = post.originalCooked {
+            if post.translated == true, let original = post.originalCooked {
                 return parsedOriginal(original, for: post)
             }
             return parsedContent(for: post)
         }
-        if let requested = requestedTranslations[post.id] { return requested.content }
+        if let requested = requestedTranslation(for: post.id) { return requested.content }
         return revealedContent[post.id] ?? parsedContent(for: post)
     }
 
@@ -694,22 +723,26 @@ final class TopicStore {
         return flatten(nestedRoots).first { $0.id == id }
     }
 
-    /// Switches one post (and, for the first post, the title) between the
-    /// translation and the original.
-    func toggleOriginal(postID: Int) {
-        if originalShownPostIDs.contains(postID) {
-            originalShownPostIDs.remove(postID)
-        } else {
-            originalShownPostIDs.insert(postID)
-        }
-        if postID == firstPostID { refreshFirstPost() } else { comments = buildNestedComments(from: nestedRoots) }
-    }
-
-    /// 翻译: asks the server for a translation into the reader's language.
-    /// Stored ones come back at once; others are translated now (signed in,
-    /// 30 an hour).
-    func translate(postID: Int) async {
+    /// Shows one post (and, for the first post, the title) in the language
+    /// picked from its menu; nil is the original. A translation not at hand is
+    /// asked for: stored ones come back at once, others are translated now
+    /// (signed in, 30 an hour).
+    func showPost(_ postID: Int, in locale: String?) async {
         guard let post = findPost(postID), !translatingPostIDs.contains(postID) else { return }
+        guard let locale else {
+            originalShownPostIDs.insert(postID)
+            redrawTranslation(postID)
+            return
+        }
+        let isAtHand = requestedTranslations[postID]?[locale] != nil
+            || (locale == Self.readerLocale && hasServerTranslation(post, isFirst: postID == firstPostID))
+        if isAtHand {
+            pickedLocales[postID] = locale
+            originalShownPostIDs.remove(postID)
+            redrawTranslation(postID)
+            return
+        }
+
         translatingPostIDs.insert(postID)
         redrawTranslation(postID)
         defer {
@@ -717,13 +750,16 @@ final class TopicStore {
             redrawTranslation(postID)
         }
         do {
-            let result = try await client.translatePost(id: postID, locale: Self.readerLocale)
+            let result = try await client.translatePost(id: postID, locale: locale)
             if result.same == true || (result.html ?? "").isEmpty {
-                sameLanguagePostIDs.insert(postID)
+                // Already written in that language: the original is it.
+                if locale == Self.readerLocale { sameLanguagePostIDs.insert(postID) }
+                originalShownPostIDs.insert(postID)
                 return
             }
             let parsed = await PostHTMLParser.parse(NodelocMarkup.cooked(result.html ?? ""))
-            requestedTranslations[postID] = (parsed, result.title, result.sourceName ?? post.sourceName)
+            requestedTranslations[postID, default: [:]][locale] = (parsed, result.title, result.sourceName ?? post.sourceName)
+            pickedLocales[postID] = locale
             originalShownPostIDs.remove(postID)
         } catch {
             ToastCenter.shared.showError(error)

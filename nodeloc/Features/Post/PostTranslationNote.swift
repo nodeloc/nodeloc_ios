@@ -3,63 +3,75 @@
 //  nodeloc
 //
 //  The mark under a post's body about its language (mobile-api.md 帖子翻译):
-//  the 文A glyph and how many languages the post can be read in. Tapping
-//  switches that post (and, on the first post, the title) between the
-//  translation and the original; on a post in another language that has no
-//  stored translation it asks for one, for a signed-in reader.
+//  the 文A glyph and how many languages are ready to read. Tapping opens the
+//  language menu: the original, named and marked as such, then the languages
+//  the post can be translated into. Picking one switches that post (and, on
+//  the first post, the title).
 //
 
 import SwiftUI
 
 struct PostTranslationNote: View {
     let translation: PostTranslation
-    let onToggle: () -> Void
-    let onTranslate: () -> Void
+    /// The language picked; nil is the original.
+    let onSelect: (String?) -> Void
 
     var body: some View {
-        switch translation.state {
-        case .translated(let showingOriginal):
-            Button(action: onToggle) {
-                // The original and the reader's own language.
-                mark(languages: 2, isOn: !showingOriginal)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(showingOriginal ? AppString("显示译文") : AppString("显示原文"))
-            .accessibilityHint(sourceText(showingOriginal: showingOriginal))
-        case .offer:
-            Button(action: onTranslate) {
-                mark(languages: 1, isOn: false)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(AppString("翻译"))
-            .accessibilityHint(translation.sourceName.map { AppString("原文是\($0)") } ?? "")
-        case .translating:
+        if translation.isTranslating {
             ProgressView()
                 .controlSize(.mini)
                 .frame(minHeight: 30)
                 .accessibilityLabel(AppString("翻译中…"))
+        } else {
+            Menu {
+                Section {
+                    choice(nil) {
+                        Text(verbatim: translation.sourceName ?? AppString("原文"))
+                        if translation.sourceName != nil { Text(AppString("原文")) }
+                    }
+                }
+                Section(AppString("翻译成")) {
+                    ForEach(translation.languages) { language in
+                        choice(language.code) { Text(verbatim: language.name) }
+                    }
+                }
+            } label: {
+                mark
+            }
+            .menuOrder(.fixed)
+            .buttonStyle(.plain)
+            .accessibilityLabel(AppString("翻译"))
+            .accessibilityValue(shownName)
         }
     }
 
-    /// Accented while the translation is what's on screen.
-    private func mark(languages: Int, isOn: Bool) -> some View {
+    /// One language, ticked while the post is shown in it.
+    private func choice(_ locale: String?, @ViewBuilder label: () -> some View) -> some View {
+        Toggle(isOn: Binding(
+            get: { translation.shownLocale == locale },
+            set: { _ in if translation.shownLocale != locale { onSelect(locale) } }
+        ), label: label)
+    }
+
+    /// Accented while a translation is what's on screen.
+    private var mark: some View {
         HStack(spacing: 4) {
             Image(systemName: "translate")
                 .font(.system(size: 13, weight: .semibold))
-            Text(verbatim: "\(languages)")
+            Text(verbatim: "\(translation.readyCount)")
                 .font(Theme.body(12, weight: .semibold))
                 .monospacedDigit()
         }
-        .foregroundStyle(isOn ? Theme.accent : Theme.textFaint)
+        .foregroundStyle(translation.shownLocale == nil ? Theme.textFaint : Theme.accent)
         .padding(.trailing, 12)
         .frame(minHeight: 30)
         .contentShape(Rectangle())
     }
 
-    private func sourceText(showingOriginal: Bool) -> String {
-        guard let name = translation.sourceName else {
-            return showingOriginal ? AppString("原文") : AppString("机器翻译")
+    private var shownName: String {
+        guard let shown = translation.shownLocale else {
+            return translation.sourceName.map { AppString("原文（\($0)）") } ?? AppString("原文")
         }
-        return showingOriginal ? AppString("原文（\(name)）") : AppString("译自\(name)")
+        return translation.languages.first { $0.code == shown }?.name ?? shown
     }
 }

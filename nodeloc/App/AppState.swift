@@ -1412,15 +1412,14 @@ struct PostHiddenState: Equatable, Sendable {
 
 /// A post's translation note (mobile-api.md 帖子翻译).
 struct PostTranslation: Equatable {
-    enum State: Equatable {
-        /// The reader's-language version exists; `showingOriginal` says
-        /// which one is on screen.
-        case translated(showingOriginal: Bool)
-        /// Not translated yet and not in the reader's language: 翻译.
-        case offer
-        case translating
-    }
     /// The original's language in its own name (「简体中文」).
     let sourceName: String?
-    let state: State
+    /// The languages it can be read in besides the original, the reader's own
+    /// first.
+    let languages: [ServerLanguage]
+    /// How many versions are at hand, the original included.
+    let readyCount: Int
+    /// The translation on screen; nil while it is the original.
+    let shownLocale: String?
+    let isTranslating: Bool
 }

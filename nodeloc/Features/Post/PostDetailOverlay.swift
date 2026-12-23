@@ -1079,8 +1079,7 @@ struct PostDetailOverlay: View {
                     // Also switches the title (`displayTitle`).
                     PostTranslationNote(
                         translation: translation,
-                        onToggle: { withAnimation(.quicker) { topic.toggleOriginal(postID: firstPostID) } },
-                        onTranslate: { Task { await topic.translate(postID: firstPostID) } }
+                        onSelect: { locale in Task { await topic.showPost(firstPostID, in: locale) } }
                     )
                 }
 
@@ -1900,8 +1899,7 @@ struct PostDetailOverlay: View {
                                 },
                                 onEdit: { editTarget = EditTarget(postID: comment.id) },
                                 onAppeal: { appealPostID = AppealPostTarget(id: comment.id) },
-                                onToggleTranslation: { topic.toggleOriginal(postID: comment.id) },
-                                onTranslate: { Task { await topic.translate(postID: comment.id) } }
+                                onSelectLanguage: { locale in Task { await topic.showPost(comment.id, in: locale) } }
                             )
                             // Scroll anchor for notification deep links (/t/…/<post>).
                             .id(ReplyAnchor(postNumber: comment.postNumber))
@@ -2357,10 +2355,8 @@ private struct NestedReplyRow: View {
     /// For the author of a hidden reply: edit it (re-judged) or appeal it.
     var onEdit: (() -> Void)?
     var onAppeal: (() -> Void)?
-    /// The translation note's two actions: switch to the original and back,
-    /// and 翻译.
-    var onToggleTranslation: (() -> Void)?
-    var onTranslate: (() -> Void)?
+    /// A language picked from the translation menu; nil is the original.
+    var onSelectLanguage: ((String?) -> Void)?
 
     /// A deleted reply's original is open under its placeholder.
     @State private var showsDeletedContent = false
@@ -2579,8 +2575,7 @@ private struct NestedReplyRow: View {
                     if let translation = comment.translation {
                         PostTranslationNote(
                             translation: translation,
-                            onToggle: { onToggleTranslation?() },
-                            onTranslate: { onTranslate?() }
+                            onSelect: { onSelectLanguage?($0) }
                         )
                     }
                 }

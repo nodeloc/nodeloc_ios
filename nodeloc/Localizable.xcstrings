@@ -25073,6 +25073,16 @@
         }
       }
     },
+    "翻译成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate to"
+          }
+        }
+      }
+    },
     "翻译中…" : {
       "localizations" : {
         "en" : {
