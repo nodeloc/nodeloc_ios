@@ -44,6 +44,10 @@ enum LinkRouter {
         case groupInbox(group: String)
         /// `/rank`, `/points`, `/invites` — 财富榜, 能量明细, 邀请好友.
         case leaderboard, energy, invites
+        /// `/market[?…]` — 交易广场 with the link's filters.
+        case market(MarketFilter)
+        /// `/trades` — 我的交易. One order (`?order=N`) has no native page.
+        case trades
         /// `/review[?item=N]` (the site queue, as `/admin/review`) and
         /// `/n/<slug>/manage#review[?item=N]` (a node's queue): where
         /// moderation notifications point.
@@ -179,6 +183,13 @@ enum LinkRouter {
 
         if segments.count == 1 {
             switch segments[0] {
+            case "market":
+                // The site's forms write a space as `+`.
+                var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+                let encoded = parts?.percentEncodedQuery
+                parts?.percentEncodedQuery = encoded?.replacingOccurrences(of: "+", with: "%20")
+                return .market(MarketFilter(queryItems: parts?.queryItems ?? []))
+            case "trades" where !query.contains(where: { $0.name == "order" }): return .trades
             case "rank": return .leaderboard
             case "points": return .energy
             case "invites": return .invites
@@ -273,7 +284,7 @@ extension LinkRouter {
     /// with nothing on it they may open beside the pinned sidebar instead.
     static func opensOnPageStack(_ destination: Destination, stackIsUp: Bool) -> Bool {
         switch destination {
-        case .topic, .tag, .app, .groupInbox, .reviewQueue, .accountStatus, .leaderboard, .energy, .invites:
+        case .topic, .tag, .app, .groupInbox, .reviewQueue, .accountStatus, .leaderboard, .energy, .invites, .market, .trades:
             return true
         case .profile, .customFeed:
             return stackIsUp
@@ -320,6 +331,10 @@ extension LinkRouter {
             app.pushPage(.reviewQueue(node: node, item: item))
         case .accountStatus:
             app.pushPage(.accountStatus)
+        case .market(let filter):
+            app.pushPage(.market(filter))
+        case .trades:
+            app.pushPage(.trades)
         case .leaderboard:
             app.pushPage(.leaderboard)
         case .energy:

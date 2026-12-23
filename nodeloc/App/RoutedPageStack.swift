@@ -80,6 +80,7 @@ struct RoutedPageStack: View {
         case .feed(let feed): return feed.label
         case .reputation: return AppString("声望")
         case .upgrade: return AppString("升级进度")
+        case .market: return AppString("交易广场")
         case .leaderboard: return AppString("财富榜")
         case .energy: return AppString("能量")
         case .invite: return AppString("邀请好友")
@@ -157,6 +158,8 @@ struct RoutedPageStack: View {
             ReputationPage(navigation: navigation) { pop(page) }
         case .upgrade:
             UpgradePage(navigation: navigation) { pop(page) }
+        case .market(let filter):
+            MarketPage(filter: filter, navigation: navigation) { pop(page) }
         case .leaderboard:
             LeaderboardPage(navigation: navigation) { pop(page) }
         case .energy:

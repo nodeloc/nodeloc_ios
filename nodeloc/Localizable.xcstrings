@@ -2,6 +2,126 @@
   "sourceLanguage" : "en",
   "strings" : {
     "" : {},
+    "线上交付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Online delivery"
+          }
+        }
+      }
+    },
+    "线下交付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In-person handover"
+          }
+        }
+      }
+    },
+    "承担手续费" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I pay the fee"
+          }
+        }
+      }
+    },
+    "¥5,000 以上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over ¥5,000"
+          }
+        }
+      }
+    },
+    "¥200 以内" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under ¥200"
+          }
+        }
+      }
+    },
+    "8 新及以下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used (80% or less)"
+          }
+        }
+      }
+    },
+    "价格从高到低" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price: high to low"
+          }
+        }
+      }
+    },
+    "价格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price"
+          }
+        }
+      }
+    },
+    "价格见帖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See post"
+          }
+        }
+      }
+    },
+    "价格从低到高" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price: low to high"
+          }
+        }
+      }
+    },
+    "货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I"
+          }
+        }
+      }
+    },
+    "快递" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shipping"
+          }
+        }
+      }
+    },
     " %@" : {},
     " %lld 天" : {
       "localizations" : {
@@ -293,12 +413,12 @@
         }
       }
     },
-    "%@ × %lld，合计 %@。平台代收款，你确认收货后才打给卖家。" : {
+    "%@ × %lld 件，合计 %@。平台代收款，你确认收货后才打给卖家。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ × %2$lld, %3$@ in all. The platform holds the payment and pays the seller once you confirm receipt."
+            "value" : "%1$@ × %2$lld, total %3$@. The platform holds the payment and releases it to the seller after you confirm receipt."
           }
         }
       }
@@ -1008,6 +1128,26 @@
         }
       }
     },
+    "%@，货款 %@，手续费 %lld%% %@，合计 %@。平台代收款，你确认收货后才打给卖家。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: goods %2$@, %3$lld%% fee %4$@, total %5$@. The platform holds the payment and releases it to the seller after you confirm receipt."
+          }
+        }
+      }
+    },
+    "%@，合计 %@。平台代收款，你确认收货后才打给卖家。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, total %2$@. The platform holds the payment and releases it to the seller after you confirm receipt."
+          }
+        }
+      }
+    },
     "%@，已解锁" : {
       "localizations" : {
         "en" : {
@@ -1581,6 +1721,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld images"
+          }
+        }
+      }
+    },
+    "%lld 张图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld photos"
           }
         }
       }
@@ -2210,12 +2360,42 @@
         }
       }
     },
+    "95 新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excellent (95%)"
+          }
+        }
+      }
+    },
+    "9 新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good (90%)"
+          }
+        }
+      }
+    },
     "90 天未修改，%lld 天后删除" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not edited for 90 days; deleted in %lld days"
+          }
+        }
+      }
+    },
+    "99 新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like new (99%)"
           }
         }
       }
@@ -3455,6 +3635,26 @@
         }
       }
     },
+    "不填就是不限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any price if empty"
+          }
+        }
+      }
+    },
+    "不刀" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firm price"
+          }
+        }
+      }
+    },
     "不填就用帖子标题" : {
       "localizations" : {
         "en" : {
@@ -4311,12 +4511,32 @@
         }
       }
     },
+    "买家可以出更低的价，你同意后对方再付款；砍价公开显示在交易卡片上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buyers can offer less and pay once you accept. Offers are public on the trade card"
+          }
+        }
+      }
+    },
     "买家 u/%@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buyer u/%@"
+          }
+        }
+      }
+    },
+    "买家付手续费" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buyer pays the fee"
           }
         }
       }
@@ -4413,12 +4633,72 @@
         }
       }
     },
+    "交付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivery"
+          }
+        }
+      }
+    },
+    "交付方式最多 200 个字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivery can be up to 200 characters"
+          }
+        }
+      }
+    },
     "交付方式" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delivery"
+          }
+        }
+      }
+    },
+    "交易类型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trade type"
+          }
+        }
+      }
+    },
+    "交易广场" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marketplace"
+          }
+        }
+      }
+    },
+    "交易都走平台担保更安全：付款后钱先由平台代收，确认收货再给卖家。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrow keeps trades safer: the platform holds the payment and releases it to the seller after receipt is confirmed."
+          }
+        }
+      }
+    },
+    "交易创建失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create the trade: %@"
           }
         }
       }
@@ -4810,6 +5090,16 @@
         }
       }
     },
+    "付款时按成交价另付 %lld%% 手续费。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " You also pay a %lld%% fee on the agreed price."
+          }
+        }
+      }
+    },
     "付费内容被购买" : {
       "localizations" : {
         "en" : {
@@ -4909,6 +5199,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Priority"
+          }
+        }
+      }
+    },
+    "会按 %@ × %lld 件（共 %@）给对方生成一笔待付款的订单，先占上库存。对方 %lld 小时内没付款，订单自动关闭，库存放回。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This creates an unpaid order for them at %1$@ × %2$lld (%3$@ in total) and reserves the stock. If they don’t pay within %4$lld hours, the order closes and the stock is released."
           }
         }
       }
@@ -5837,6 +6137,16 @@
         }
       }
     },
+    "例如：付款后 24 小时内私信发卡密" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "e.g. Key sent by message within 24 hours of payment"
+          }
+        }
+      }
+    },
     "例如：露营" : {
       "localizations" : {
         "en" : {
@@ -5995,6 +6305,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feeds didn't load. Tap to retry."
+          }
+        }
+      }
+    },
+    "修改砍价" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change offer"
+          }
+        }
+      }
+    },
+    "修改交易" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit trade"
           }
         }
       }
@@ -6272,6 +6602,16 @@
         }
       }
     },
+    "全新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        }
+      }
+    },
     "全站" : {
       "localizations" : {
         "en" : {
@@ -6328,6 +6668,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pin site-wide"
+          }
+        }
+      }
+    },
+    "全部买入需要支付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To buy them all, you pay"
+          }
+        }
+      }
+    },
+    "全部卖出，未扣手续费" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If all sell, before the fee"
+          }
+        }
+      }
+    },
+    "全部卖出，扣 %lld%% 手续费后到手" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You get if all sell, after the %lld%% fee"
+          }
+        }
+      }
+    },
+    "全部卖出到手（手续费由买家另付）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You get if all sell (the buyer pays the fee)"
           }
         }
       }
@@ -6482,6 +6862,16 @@
         }
       }
     },
+    "公开显示在交易卡片上，可以不填，最多 200 个字。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown publicly on the trade card. Optional, up to 200 characters."
+          }
+        }
+      }
+    },
     "公开" : {
       "localizations" : {
         "en" : {
@@ -6593,6 +6983,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld people, %lld tickets sold"
+          }
+        }
+      }
+    },
+    "共 %lld 条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld results"
           }
         }
       }
@@ -7159,6 +7559,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cool"
+          }
+        }
+      }
+    },
+    "出售 · %@ × %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selling · %1$@ × %2$lld"
           }
         }
       }
@@ -8198,6 +8608,36 @@
         }
       }
     },
+    "单价（元）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price each (CNY)"
+          }
+        }
+      }
+    },
+    "单价至少 1 元，最多两位小数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The price must be at least ¥1, with up to two decimals"
+          }
+        }
+      }
+    },
+    "单价最多 10 万元" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The price can be at most ¥100,000"
+          }
+        }
+      }
+    },
     "单价" : {
       "localizations" : {
         "en" : {
@@ -8238,6 +8678,26 @@
         }
       }
     },
+    "卖家在帖子下面报价，你选中一个报价并用人民币付款，钱由平台代收；卖家发货、你确认收货后才结算给卖家。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sellers quote on your topic. You choose a quote and pay in CNY; the platform holds the money and releases it after the seller delivers and you confirm receipt."
+          }
+        }
+      }
+    },
+    "卖家信誉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seller rating"
+          }
+        }
+      }
+    },
     "卖家 %@" : {
       "localizations" : {
         "en" : {
@@ -8254,16 +8714,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seller u/%@"
-          }
-        }
-      }
-    },
-    "卖家标价 %@ / 件。卖家同意后生成待付款的订单。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Listed at %@ / item. Once the seller accepts, an order is created for you to pay."
           }
         }
       }
@@ -8713,6 +9163,16 @@
         }
       }
     },
+    "发布交易" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Post a trade"
+          }
+        }
+      }
+    },
     "发布了一条公告" : {
       "localizations" : {
         "en" : {
@@ -8936,6 +9396,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send code"
+          }
+        }
+      }
+    },
+    "取消想要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from wanted"
           }
         }
       }
@@ -9183,6 +9653,16 @@
         }
       }
     },
+    "另付手续费 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+ %lld%% fee"
+          }
+        }
+      }
+    },
     "另一台设备" : {
       "localizations" : {
         "en" : {
@@ -9347,6 +9827,16 @@
         }
       }
     },
+    "只看在售" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available only"
+          }
+        }
+      }
+    },
     "只看今天" : {
       "localizations" : {
         "en" : {
@@ -9423,6 +9913,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide only"
+          }
+        }
+      }
+    },
+    "可议价" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negotiable"
+          }
+        }
+      }
+    },
+    "可小刀" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negotiable"
           }
         }
       }
@@ -9548,12 +10058,32 @@
         }
       }
     },
+    "同城自提" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local pickup"
+          }
+        }
+      }
+    },
     "同一作者" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Same author"
+          }
+        }
+      }
+    },
+    "同意 %@ 的砍价？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept %@’s offer?"
           }
         }
       }
@@ -9717,6 +10247,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No"
+          }
+        }
+      }
+    },
+    "含意思相近的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "including similar meanings"
+          }
+        }
+      }
+    },
+    "含手续费 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes %@ fee"
           }
         }
       }
@@ -9899,6 +10449,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You found the cheat code"
+          }
+        }
+      }
+    },
+    "商品信息是 AI 从交易帖里整理的，虚线的是它不太确定的。一切以原帖为准。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Item details are extracted from posts by AI; dashed ones are uncertain. The original post is what counts."
           }
         }
       }
@@ -11033,6 +11593,16 @@
         }
       }
     },
+    "大家在找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular"
+          }
+        }
+      }
+    },
     "大家又可以回复了。" : {
       "localizations" : {
         "en" : {
@@ -11248,6 +11818,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Female"
+          }
+        }
+      }
+    },
+    "好评 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% positive"
           }
         }
       }
@@ -12106,6 +12686,16 @@
         }
       }
     },
+    "已预订" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reserved"
+          }
+        }
+      }
+    },
     "已%@" : {
       "localizations" : {
         "en" : {
@@ -12379,6 +12969,16 @@
         }
       }
     },
+    "已加到想要，降价或被预订时会通知你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added. You’ll be notified if the price drops or it’s reserved"
+          }
+        }
+      }
+    },
     "已加入" : {
       "localizations" : {
         "en" : {
@@ -12484,6 +13084,16 @@
         }
       }
     },
+    "已取消想要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from wanted"
+          }
+        }
+      }
+    },
     "已取消" : {
       "localizations" : {
         "en" : {
@@ -12574,6 +13184,16 @@
         }
       }
     },
+    "已同意，等买家付款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accepted. Waiting for the buyer to pay"
+          }
+        }
+      }
+    },
     "已同意" : {
       "localizations" : {
         "en" : {
@@ -12621,6 +13241,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld sold"
+          }
+        }
+      }
+    },
+    "已售出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sold"
           }
         }
       }
@@ -12920,6 +13550,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notifications resumed"
+          }
+        }
+      }
+    },
+    "已成交" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completed"
           }
         }
       }
@@ -13401,6 +14041,16 @@
         }
       }
     },
+    "已经下的订单不受影响；改了价格或关掉砍价，还在等的出价会全部作废。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Existing orders aren’t affected. Changing the price or turning off offers cancels all pending offers."
+          }
+        }
+      }
+    },
     "已经发出的帖子会保留。" : {
       "localizations" : {
         "en" : {
@@ -13762,6 +14412,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refunded"
+          }
+        }
+      }
+    },
+    "已选中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chosen"
           }
         }
       }
@@ -14153,6 +14813,36 @@
         }
       }
     },
+    "平台担保：买家付款后钱由平台代收，付款时另付手续费；确认收货后货款全额结算给你。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrow: the platform holds the buyer’s payment, with the fee paid on top, and pays you the full price once receipt is confirmed."
+          }
+        }
+      }
+    },
+    "平台担保" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrow"
+          }
+        }
+      }
+    },
+    "平台担保：买家付款后钱由平台代收，确认收货后扣除手续费结算给你。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrow: the platform holds the buyer’s payment and pays you, less the fee, once receipt is confirmed."
+          }
+        }
+      }
+    },
     "平台" : {
       "localizations" : {
         "en" : {
@@ -14191,6 +14881,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Age confirmation"
+          }
+        }
+      }
+    },
+    "广场里还没有交易\n在交易节点里发一个出售或求购的帖子，几分钟后就会出现在这里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trades yet\nPost something to sell or buy in a trading node and it appears here within minutes."
           }
         }
       }
@@ -15180,6 +15880,26 @@
         }
       }
     },
+    "想要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Want"
+          }
+        }
+      }
+    },
+    "想要的人多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most wanted"
+          }
+        }
+      }
+    },
     "想说的话…" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15187,6 +15907,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Say something…"
+          }
+        }
+      }
+    },
+    "成交 %lld 笔" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld sold"
+          }
+        }
+      }
+    },
+    "成交后扣 %lld%% 手续费记进你的余额。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " After the sale, the amount less a %lld%% fee goes to your balance."
+          }
+        }
+      }
+    },
+    "成色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condition"
           }
         }
       }
@@ -15564,6 +16314,26 @@
         }
       }
     },
+    "我要卖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sell"
+          }
+        }
+      }
+    },
+    "我要买" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy"
+          }
+        }
+      }
+    },
     "我要申诉" : {
       "localizations" : {
         "en" : {
@@ -15723,6 +16493,36 @@
         }
       }
     },
+    "手续费 %lld%%，卖家承担" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% fee, paid by the seller"
+          }
+        }
+      }
+    },
+    "手续费 %lld%%，买家另付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% fee, paid by the buyer on top"
+          }
+        }
+      }
+    },
+    "手动发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual delivery"
+          }
+        }
+      }
+    },
     "手势" : {
       "localizations" : {
         "en" : {
@@ -15749,6 +16549,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It will be deleted on your phone and computer and can't be recovered."
+          }
+        }
+      }
+    },
+    "打开：成交时从货款里扣手续费；关闭：买家付款时另付，你拿全额货款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: the fee is taken from your proceeds. Off: the buyer pays it on top and you get the full price"
+          }
+        }
+      }
+    },
+    "打开：成交时从货款里扣 %lld%%；关闭：买家付款时另付 %lld%%，你拿全额货款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: %1$lld%% is taken from your proceeds. Off: the buyer pays %2$lld%% on top and you get the full price"
           }
         }
       }
@@ -16359,6 +17179,16 @@
         }
       }
     },
+    "担保" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrow"
+          }
+        }
+      }
+    },
     "担保交易" : {
       "localizations" : {
         "en" : {
@@ -16768,6 +17598,16 @@
         }
       }
     },
+    "描述一下成色、来源和交付细节" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describe the condition, origin and delivery"
+          }
+        }
+      }
+    },
     "描述（可选）" : {
       "comment" : "Label for the description field in the create/edit/copy Custom Feed form.",
       "isCommentAutoGenerated" : true,
@@ -16910,6 +17750,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notify: notify me of every new message"
+          }
+        }
+      }
+    },
+    "搜商品、型号、关键词，比如 M2 16G" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search items or models, e.g. M2 16G"
           }
         }
       }
@@ -17550,6 +18400,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Something went wrong loading this. Please try again shortly."
+          }
+        }
+      }
+    },
+    "数量（库存）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quantity in stock"
+          }
+        }
+      }
+    },
+    "数量要在 1 到 10000 之间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The quantity must be 1 to 10,000"
           }
         }
       }
@@ -18318,6 +19188,16 @@
         }
       }
     },
+    "暂无成交" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No sales yet"
+          }
+        }
+      }
+    },
     "暂无内容" : {
       "localizations" : {
         "en" : {
@@ -18660,6 +19540,16 @@
         }
       }
     },
+    "最相关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most relevant"
+          }
+        }
+      }
+    },
     "最佳答案" : {
       "localizations" : {
         "en" : {
@@ -18908,6 +19798,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The minimum number of choices has to be at least 1."
+          }
+        }
+      }
+    },
+    "最新发布" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Newest"
           }
         }
       }
@@ -19320,6 +20220,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The server didn’t confirm the link. Please try again."
+          }
+        }
+      }
+    },
+    "未付款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not paid"
           }
         }
       }
@@ -20447,6 +21357,16 @@
         }
       }
     },
+    "段位还不够，暂时不能发布交易" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your tier can’t post trades yet"
+          }
+        }
+      }
+    },
     "段位还不够，暂时不能创建节点。升到白银后就可以建。" : {
       "localizations" : {
         "en" : {
@@ -20900,6 +21820,36 @@
         }
       }
     },
+    "求购 · %lld 件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wanted · %lld"
+          }
+        }
+      }
+    },
+    "求购 · %@ × %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wanted · %1$@ × %2$lld"
+          }
+        }
+      }
+    },
+    "求" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W"
+          }
+        }
+      }
+    },
     "求购" : {
       "localizations" : {
         "en" : {
@@ -20926,6 +21876,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buyer %@"
+          }
+        }
+      }
+    },
+    "没能确认你能不能发布交易，请稍后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t check whether you can post trades. Try again later"
+          }
+        }
+      }
+    },
+    "没能加载更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load more"
           }
         }
       }
@@ -21100,6 +22070,16 @@
         }
       }
     },
+    "没有拿到帖子 ID，交易未创建。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No post ID was returned, so the trade wasn’t created."
+          }
+        }
+      }
+    },
     "没有拿到帖子 ID，抽奖未创建。" : {
       "localizations" : {
         "en" : {
@@ -21176,6 +22156,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No photo library access. Allow it in Settings."
+          }
+        }
+      }
+    },
+    "没有符合条件的交易\n少选几个条件试试，或者发一个求购帖让卖家来找你。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching trades\nTry fewer filters, or post what you’re looking for and let sellers come to you."
           }
         }
       }
@@ -21793,6 +22783,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add channel"
+          }
+        }
+      }
+    },
+    "清空筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear filters"
           }
         }
       }
@@ -23709,6 +24709,16 @@
         }
       }
     },
+    "等待选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        }
+      }
+    },
     "等待回复" : {
       "localizations" : {
         "en" : {
@@ -23787,6 +24797,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reply: %@"
+          }
+        }
+      }
+    },
+    "筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filters"
           }
         }
       }
@@ -25362,6 +26382,16 @@
         }
       }
     },
+    "自动发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic delivery"
+          }
+        }
+      }
+    },
     "自动" : {
       "localizations" : {
         "en" : {
@@ -25532,6 +26562,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Until %@"
+          }
+        }
+      }
+    },
+    "至少 1 元" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least ¥1"
           }
         }
       }
@@ -26068,6 +27108,16 @@
         }
       }
     },
+    "要低于标价 %@ / 件。卖家同意后生成待付款的订单，请在 %lld 小时内付款。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must be below the price of %1$@ each. If the seller accepts, an unpaid order is created; pay it within %2$lld hours."
+          }
+        }
+      }
+    },
     "要先在这个主题里回复才能买票" : {
       "localizations" : {
         "en" : {
@@ -26370,6 +27420,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Orders: %@"
+          }
+        }
+      }
+    },
+    "认证商家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified seller"
           }
         }
       }
@@ -29413,6 +30473,16 @@
         }
       }
     },
+    "选中 %@ 的报价" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose %@’s quote"
+          }
+        }
+      }
+    },
     "选中文字会变成链接；没有选中内容时会插入一个可编辑的链接标题。" : {
       "localizations" : {
         "en" : {
@@ -30381,6 +31451,16 @@
         }
       }
     },
+    "限时手续费优惠至 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reduced fee until %@"
+          }
+        }
+      }
+    },
     "限 %@ 人" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -30813,6 +31893,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show the count in the page title"
+          }
+        }
+      }
+    },
+    "预算（元 / 件）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget each (CNY)"
+          }
+        }
+      }
+    },
+    "预算不限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any budget"
+          }
+        }
+      }
+    },
+    "预算要在 1 元到 10 万元之间，不填是不限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The budget must be ¥1 to ¥100,000; leave it empty for any price"
+          }
+        }
+      }
+    },
+    "预算填金额（元，最多两位小数），不填是不限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an amount in CNY with up to two decimals, or leave it empty for any price"
           }
         }
       }

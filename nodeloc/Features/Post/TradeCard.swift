@@ -27,6 +27,9 @@ struct TradeCard: View {
     @State private var confirmingBuy = false
     @State private var offering = false
     @State private var confirmingClose = false
+    @State private var editing = false
+    /// The offer the owner is about to accept.
+    @State private var accepting: NLTrade.Offer?
     @State private var busy = false
     @State private var payInfo: String?
 
@@ -37,7 +40,7 @@ struct TradeCard: View {
             header
             facts
             guarantees
-            if trade.isOpen {
+            if trade.isOpen || (isOwner && trade.status != "closed") {
                 actions
             }
             if !trade.offers.isEmpty {
@@ -65,11 +68,31 @@ struct TradeCard: View {
             isPresented: $confirmingBuy
         ) {
             ForEach(payChannels, id: \.0) { key, title in
-                Button(AppString("用\(title)付 \(Self.yuan(trade.unitPriceCents * quantity))")) { buy(payType: key) }
+                Button(AppString("用\(title)付 \(Self.yuan(payTotal))")) { buy(payType: key) }
             }
             Button(AppString("取消"), role: .cancel) {}
         } message: {
-            Text(AppString("\(trade.title ?? "") × \(quantity)，合计 \(Self.yuan(trade.unitPriceCents * quantity))。平台代收款，你确认收货后才打给卖家。"))
+            Text(buyMessage)
+        }
+        .alert(
+            trade.isSell ? AppString("同意 \(accepting?.user ?? "") 的砍价？") : AppString("选中 \(accepting?.user ?? "") 的报价"),
+            isPresented: Binding(get: { accepting != nil }, set: { if !$0 { accepting = nil } }),
+            presenting: accepting
+        ) { offer in
+            if trade.isSell {
+                Button(AppString("同意")) { accept(offer, payType: nil) }
+            } else {
+                // The owner of a 求购 is the buyer: choosing is ordering.
+                ForEach(payChannels, id: \.0) { key, title in
+                    Button(AppString("用\(title)付 \(Self.yuan(offer.unitPriceCents * offer.quantity))")) { accept(offer, payType: key) }
+                }
+            }
+            Button(AppString("取消"), role: .cancel) {}
+        } message: { offer in
+            let total = Self.yuan(offer.unitPriceCents * offer.quantity)
+            Text(trade.isSell
+                 ? AppString("会按 \(Self.yuan(offer.unitPriceCents)) × \(offer.quantity) 件（共 \(total)）给对方生成一笔待付款的订单，先占上库存。对方 \(trade.bargainPayHours ?? 24) 小时内没付款，订单自动关闭，库存放回。")
+                 : AppString("\(Self.yuan(offer.unitPriceCents)) × \(offer.quantity) 件，合计 \(total)。平台代收款，你确认收货后才打给卖家。"))
         }
         .alert(AppString("下架这个交易？"), isPresented: $confirmingClose) {
             Button(AppString("下架"), role: .destructive) { run { try await client.closeTrade(tradeID: trade.id) } }
@@ -82,8 +105,23 @@ struct TradeCard: View {
         } message: {
             Text(AppString("\(payInfo ?? "")\n\n付完之后到「我的交易」查看，到账后订单自动变成待发货。"))
         }
+        .sheet(isPresented: $editing) {
+            TradeSheet(
+                initial: TradeDraft(trade),
+                feePercent: trade.isSell ? trade.feePercent : nil,
+                mode: .edit(kindLocked: trade.sold > 0 || !trade.offers.isEmpty)
+            ) { draft in
+                do {
+                    try await client.updateTrade(tradeID: trade.id, draft: draft)
+                } catch {
+                    return error.localizedDescription
+                }
+                await onChanged()
+                return nil
+            }
+        }
         .sheet(isPresented: $offering) {
-            TradeOfferSheet(trade: trade) { cents, count, note in
+            TradeOfferSheet(trade: trade, current: myPendingOffer) { cents, count, note in
                 do {
                     try await client.makeTradeOffer(tradeID: trade.id, unitPriceCents: cents, quantity: count, note: note)
                     ToastCenter.shared.show(trade.isSell ? AppString("已提交砍价，等卖家回复") : AppString("已提交报价"))
@@ -146,6 +184,11 @@ struct TradeCard: View {
                         (Text(Self.yuan(trade.unitPriceCents)).font(Theme.heading(26, weight: .bold))
                             + Text(AppString(" / 件")).font(Theme.body(13)).foregroundColor(Theme.textMuted))
                             .foregroundStyle(Theme.text)
+                        if trade.buyerPaysFee {
+                            Text(AppString("另付手续费 \(trade.feePercent ?? 0)%"))
+                                .font(Theme.body(12, weight: .semibold))
+                                .foregroundStyle(AdminTone.amber.text)
+                        }
                     } else {
                         Text(AppString("不限"))
                             .font(Theme.heading(22, weight: .bold))
@@ -198,6 +241,16 @@ struct TradeCard: View {
                     .font(Theme.body(12))
                     .foregroundStyle(Theme.textMuted)
             }
+            if let percent = trade.feePercent {
+                Text(trade.buyerPaysFee ? AppString("手续费 \(percent)%，买家另付") : AppString("手续费 \(percent)%，卖家承担"))
+                    .font(Theme.body(12))
+                    .foregroundStyle(Theme.textMuted)
+            }
+            if let ends = promoEnd {
+                Text(AppString("限时手续费优惠至 \(ends)"))
+                    .font(Theme.body(12, weight: .semibold))
+                    .foregroundStyle(AdminTone.amber.text)
+            }
         }
     }
 
@@ -206,28 +259,31 @@ struct TradeCard: View {
     @ViewBuilder
     private var actions: some View {
         if isOwner {
-            Button(role: .destructive) { confirmingClose = true } label: {
-                Text(AppString("下架"))
-                    .font(Theme.body(14, weight: .bold))
-                    .padding(.horizontal, 18)
-                    .frame(height: 40)
-                    .background(Theme.chip, in: Capsule())
+            HStack(spacing: 10) {
+                smallButton(AppString("修改")) { editing = true }
+                Button(role: .destructive) { confirmingClose = true } label: {
+                    Text(AppString("下架"))
+                        .font(Theme.body(14, weight: .bold))
+                        .padding(.horizontal, 18)
+                        .frame(height: 40)
+                        .background(Theme.chip, in: Capsule())
+                }
+                .buttonStyle(.pressable)
+                .disabled(busy)
             }
-            .buttonStyle(.pressable)
-            .disabled(busy)
         } else if trade.isSell {
             VStack(alignment: .trailing, spacing: 10) {
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
                     stepper
                     if trade.allowBargain == true {
-                        smallButton(AppString("砍价")) { guardSignedIn { offering = true } }
+                        smallButton(myPendingOffer == nil ? AppString("砍价") : AppString("修改砍价")) { guardSignedIn { offering = true } }
                     }
                 }
                 Button {
                     guardSignedIn { confirmingBuy = true }
                 } label: {
-                    Text(AppString("立即购买 · \(Self.yuan(trade.unitPriceCents * quantity))"))
+                    Text(AppString("立即购买 · \(Self.yuan(payTotal))"))
                         .font(Theme.body(15, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 20)
@@ -303,6 +359,13 @@ struct TradeCard: View {
             ForEach(trade.offers) { offer in
                 Divider().overlay(Theme.divider)
                 offerRow(offer)
+                if let note = offer.note, !note.isEmpty {
+                    Text(note)
+                        .font(Theme.body(13))
+                        .foregroundStyle(Theme.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 10)
+                }
             }
         }
     }
@@ -327,8 +390,9 @@ struct TradeCard: View {
             if offer.status == "pending", isOwner, trade.isOpen {
                 Menu {
                     Button(trade.isSell ? AppString("同意") : AppString("选这个")) {
-                        run { try await client.acceptTradeOffer(offerID: offer.id, idempotencyKey: UUID().uuidString) }
+                        accepting = offer
                     }
+                    .disabled(offer.quantity > trade.remaining || (!trade.isSell && !canPay))
                     Button(AppString("拒绝"), role: .destructive) {
                         run { try await client.rejectTradeOffer(offerID: offer.id) }
                     }
@@ -344,7 +408,7 @@ struct TradeCard: View {
                     offerStatus(AppString("等待回复"), tone: .amber)
                 }
             } else {
-                offerStatus(offerStatusTitle(offer.status), tone: offer.status == "pending" ? .amber : .neutral)
+                offerStatus(offerStatusTitle(offer), tone: offer.status == "pending" ? .amber : .neutral)
             }
         }
         .frame(minHeight: 44)
@@ -359,13 +423,19 @@ struct TradeCard: View {
             .background(tone.fill, in: Capsule())
     }
 
-    private func offerStatusTitle(_ status: String) -> String {
-        switch status {
-        case "pending": AppString("等待回复")
-        case "accepted": AppString("已同意")
+    private func offerStatusTitle(_ offer: NLTrade.Offer) -> String {
+        switch offer.status {
+        case "pending": trade.isSell ? AppString("等待回复") : AppString("等待选择")
+        case "accepted":
+            // What became of the order it made, as the web says it.
+            switch offer.orderStatus ?? "" {
+            case "closed", "cancelled": AppString("未付款")
+            case "", "pending_payment": trade.isSell ? AppString("已同意") : AppString("已选中")
+            default: AppString("已成交")
+            }
         case "rejected", "declined": AppString("已拒绝")
         case "withdrawn": AppString("已撤回")
-        default: status
+        default: offer.status
         }
     }
 
@@ -382,6 +452,29 @@ struct TradeCard: View {
 
     private var canPay: Bool { !payChannels.isEmpty }
 
+    private var goodsTotal: Int { trade.unitPriceCents * quantity }
+    /// What the buyer actually pays, with the fee when the seller left it to them.
+    private var payTotal: Int { goodsTotal + trade.buyerFee(onGoods: goodsTotal) }
+
+    private var buyMessage: String {
+        let fee = trade.buyerFee(onGoods: goodsTotal)
+        let what = "\(trade.title ?? "") × \(quantity)"
+        if fee > 0 {
+            return AppString("\(what)，货款 \(Self.yuan(goodsTotal))，手续费 \(trade.feePercent ?? 0)% \(Self.yuan(fee))，合计 \(Self.yuan(payTotal))。平台代收款，你确认收货后才打给卖家。")
+        }
+        return AppString("\(what)，合计 \(Self.yuan(payTotal))。平台代收款，你确认收货后才打给卖家。")
+    }
+
+    /// The promotion's last day in Beijing: it ends at that day's midnight.
+    private var promoEnd: String? {
+        guard let date = DiscourseFormat.date(trade.feePromoEndsAt) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = AppLanguage.resolved.locale
+        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        formatter.setLocalizedDateFormatFromTemplate("Md")
+        return formatter.string(from: date.addingTimeInterval(-1))
+    }
+
     private func buy(payType: String) {
         busy = true
         Task {
@@ -389,16 +482,39 @@ struct TradeCard: View {
             do {
                 let created = try await client.placeTradeOrder(tradeID: trade.id, quantity: quantity, idempotencyKey: UUID().uuidString)
                 await onChanged()
-                guard let number = created.order.paymentNumber else { return }
-                let start = try await client.startTradePayment(paymentNumber: number, payType: payType)
-                if start.payType == "jump", let info = start.payInfo, let url = URL(string: info) {
-                    onOpenURL(url)
-                } else if let info = start.payInfo, !info.isEmpty {
-                    payInfo = info
+                try await pay(created.order, payType: payType)
+            } catch {
+                ToastCenter.shared.showError(error)
+            }
+        }
+    }
+
+    /// Accepts an offer; on a 求购 the owner goes on to pay for it.
+    private func accept(_ offer: NLTrade.Offer, payType: String?) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let created = try await client.acceptTradeOffer(offerID: offer.id, idempotencyKey: UUID().uuidString)
+                await onChanged()
+                if let payType {
+                    try await pay(created.order, payType: payType)
+                } else {
+                    ToastCenter.shared.show(AppString("已同意，等买家付款"))
                 }
             } catch {
                 ToastCenter.shared.showError(error)
             }
+        }
+    }
+
+    private func pay(_ order: NLTradeOrderCreated.Order, payType: String) async throws {
+        guard let number = order.paymentNumber else { return }
+        let start = try await client.startTradePayment(paymentNumber: number, payType: payType)
+        if start.payType == "jump", let info = start.payInfo, let url = URL(string: info) {
+            onOpenURL(url)
+        } else if let info = start.payInfo, !info.isEmpty {
+            payInfo = info
         }
     }
 
@@ -419,14 +535,14 @@ struct TradeCard: View {
         if isSignedIn { action() } else { onSignIn() }
     }
 
-    static func yuan(_ cents: Int) -> String {
-        cents % 100 == 0 ? "¥\(cents / 100)" : String(format: "¥%.2f", Double(cents) / 100)
-    }
+    static func yuan(_ cents: Int) -> String { TradeMoney.yuan(cents) }
 }
 
 /// 砍价 / 报价: a price per item, how many, and a note.
 struct TradeOfferSheet: View {
     let trade: NLTrade
+    /// The reader's offer still waiting, which this one replaces.
+    var current: NLTrade.Offer?
     let onSubmit: (Int, Int, String) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -435,9 +551,22 @@ struct TradeOfferSheet: View {
     @State private var note = ""
     @State private var sending = false
 
+    /// At least ¥1; under the price for 砍价, within the budget for 报价.
     private var cents: Int? {
-        guard let value = Double(price.trimmingCharacters(in: .whitespaces)), value > 0 else { return nil }
-        return Int((value * 100).rounded())
+        guard let value = TradeMoney.cents(from: price), TradeMoney.unitRange.contains(value) else { return nil }
+        if trade.isSell { return value < trade.unitPriceCents ? value : nil }
+        return trade.unitPriceCents == 0 || value <= trade.unitPriceCents ? value : nil
+    }
+
+    private var footer: String {
+        if trade.isSell {
+            var text = AppString("要低于标价 \(TradeCard.yuan(trade.unitPriceCents)) / 件。卖家同意后生成待付款的订单，请在 \(trade.bargainPayHours ?? 24) 小时内付款。")
+            if trade.buyerPaysFee { text += AppString("付款时按成交价另付 \(trade.feePercent ?? 0)% 手续费。") }
+            return text
+        }
+        var text = AppString("报价不能高于预算，数量不能多于还缺的件数。")
+        if let percent = trade.feePercent { text += AppString("成交后扣 \(percent)% 手续费记进你的余额。") }
+        return text
     }
 
     var body: some View {
@@ -448,13 +577,22 @@ struct TradeOfferSheet: View {
                         .keyboardType(.decimalPad)
                     Stepper(AppString("数量 \(quantity)"), value: $quantity, in: 1...max(trade.remaining, 1))
                 } footer: {
-                    Text(trade.isSell
-                         ? AppString("卖家标价 \(TradeCard.yuan(trade.unitPriceCents)) / 件。卖家同意后生成待付款的订单。")
-                         : AppString("报价不能高于预算，数量不能多于还缺的件数。"))
+                    Text(footer)
                 }
                 Section(AppString("说明（可选）")) {
                     TextField(AppString("写给对方的话"), text: $note, axis: .vertical)
                         .lineLimit(2...4)
+                }
+            }
+            .onAppear {
+                guard price.isEmpty else { return }
+                if let current {
+                    price = TradeMoney.plain(current.unitPriceCents)
+                    quantity = min(max(current.quantity, 1), max(trade.remaining, 1))
+                    note = current.note ?? ""
+                } else if !trade.isSell {
+                    quantity = max(trade.remaining, 1)
+                    if trade.unitPriceCents > 0 { price = TradeMoney.plain(trade.unitPriceCents) }
                 }
             }
             .navigationTitle(trade.isSell ? AppString("砍价") : AppString("报价"))
