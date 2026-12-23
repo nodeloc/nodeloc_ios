@@ -47,17 +47,7 @@ struct PostDeviceBadge: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, -4)
                 .accessibilityLabel(via.summary)
-                .popover(isPresented: $showing, arrowEdge: .top) {
-                    Text(via.summary)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .presentationCompactAdaptation(.popover)
-                        .presentationBackground(Color(red: 0x0B / 255, green: 0x1F / 255, blue: 0x18 / 255))
-                }
+                .hintBubble(via.summary, isPresented: $showing)
             }
         }
     }
