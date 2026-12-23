@@ -155,8 +155,11 @@ final class TopicStore {
 
     /// Posts switched to their original by the reader.
     private var originalShownPostIDs: Set<Int> = []
-    /// Translations fetched with 翻译 (`POST /posts/{id}/translation`).
-    private var requestedTranslations: [Int: (content: PostContent, title: String?, sourceName: String?)] = [:]
+    /// Translations fetched from the language menu
+    /// (`POST /posts/{id}/translation`), by post and language.
+    private var requestedTranslations: [Int: [String: (content: PostContent, title: String?, sourceName: String?)]] = [:]
+    /// The language picked for a post; the reader's own when it has none.
+    private var pickedLocales: [Int: String] = [:]
     private var translatingPostIDs: Set<Int> = []
     /// Posts the server said are already in the reader's language.
     private var sameLanguagePostIDs: Set<Int> = []
@@ -169,7 +172,7 @@ final class TopicStore {
     /// The title to show: the original while the first post shows its own.
     var shownTitle: String? {
         guard let id = firstPostID, originalShownPostIDs.contains(id) else {
-            return firstPostID.flatMap { requestedTranslations[$0]?.title }
+            return firstPostID.flatMap { requestedTranslation(for: $0)?.title }
         }
         return originalTitle
     }
@@ -269,6 +272,18 @@ final class TopicStore {
     /// reader decide, which is what this feeds.
     private(set) var pendingUpdateIDs: [Int] = []
     var pendingUpdateCount: Int { pendingUpdateIDs.count }
+
+    /// Whether a signed-in reader may reply here, and what stands in the way.
+    enum ReplyGate: Equatable {
+        case open
+        /// Only the node's members may reply, and this reader isn't one yet.
+        case joinNode(slug: String)
+        /// Nothing the reader can do about it from here; why.
+        case closed(String)
+    }
+    private(set) var replyGate: ReplyGate = .open
+    /// `permissions.reply` as last loaded; nil when the server didn't say.
+    private var canReplyHere: Bool?
 
     /// Live topic events, over the same MessageBus transport chat uses.
     private let bus = MessageBusClient()
@@ -386,6 +401,8 @@ final class TopicStore {
             trade = nil
             redEnvelope = nil
             nestedRoots = []
+            replyGate = .open
+            canReplyHere = nil
         }
         // Disk first, so a topic that has been read before draws immediately
         // and the network merely updates it. `isLoading` stays true underneath:
@@ -410,6 +427,7 @@ final class TopicStore {
             TopicSnapshot.save(raw, id: topicID)
             Task.detached(priority: .utility) { TopicSnapshot.prune() }
             loadedID = topicID
+            Task { await resolveReplyGate() }
         } catch {
             // Recorded rather than swallowed. The old comment here said the
             // overlay falls back to the excerpt — true for a row tapped in a
@@ -515,6 +533,7 @@ final class TopicStore {
         isTopicFeatured = topic.featured ?? false
         hasTrade = topic.hasTrade ?? false
         canModerateTopic = topic.details?.canModerate ?? false
+        canReplyHere = topic.details?.canReply
         // `pinned_at`, not `pinned`: the latter is already filtered by this
         // reader's own dismissal, so a moderator who cleared the pin for
         // themselves would be offered 置顶 on a topic that is pinned.
@@ -551,6 +570,54 @@ final class TopicStore {
         }
     }
 
+    // MARK: Who may reply
+
+    /// Works out why this reader can't reply, when the server says they can't:
+    /// the topic only carries the yes or no, the node carries its policy.
+    private func resolveReplyGate() async {
+        guard DiscourseAuth.shared.isAuthenticated, canReplyHere == false else {
+            replyGate = .open
+            return
+        }
+        if isTopicClosed {
+            replyGate = .closed(AppString("主题已关闭，不能再回复"))
+            return
+        }
+        let asked = topicID
+        guard let slug = topicNodeSlug,
+              let node = try? await client.nodeReplyPolicy(slug: slug),
+              asked == topicID, canReplyHere == false else { return }
+        replyGate = switch node.policy {
+        case "members" where !node.joined: .joinNode(slug: slug)
+        case "moderators": .closed(AppString("这个节点只有版主可以回复"))
+        case "groups": .closed(AppString("这个节点只有指定的用户组可以回复"))
+        default: .closed(AppString("你暂时不能在这个节点回复"))
+        }
+    }
+
+    /// Joins the topic's node so the reader can reply. Returns whether they
+    /// can now.
+    func joinNodeToReply() async -> Bool {
+        guard case .joinNode = replyGate, let categoryID = topicCategoryID else { return replyGate == .open }
+        do {
+            let joined = try await client.joinNode(categoryID: categoryID).joined ?? true
+            guard joined else { return false }
+            NodeMembership.announce(id: categoryID, joined: true)
+            nodeMembershipChanged(id: categoryID, joined: true)
+            return true
+        } catch {
+            ToastCenter.shared.showError(error)
+            return false
+        }
+    }
+
+    /// The reader joined the node somewhere else (its page, a card).
+    func nodeMembershipChanged(id: Int, joined: Bool) {
+        guard joined, id == topicCategoryID, case .joinNode = replyGate else { return }
+        canReplyHere = true
+        replyGate = .open
+    }
+
     // MARK: Translation
 
     /// The language the reader reads in, as the server names it (`zh-CN`,
@@ -579,35 +646,61 @@ final class TopicStore {
         if post.deletedPostPlaceholder == true || post.hidden == true || post.ignoredPostPlaceholder == true {
             return nil
         }
-        let showingOriginal = originalShownPostIDs.contains(post.id)
-        if let requested = requestedTranslations[post.id] {
-            return PostTranslation(sourceName: requested.sourceName ?? post.sourceName, state: .translated(showingOriginal: showingOriginal))
+        let reader = Self.readerLocale
+        let requested = requestedTranslations[post.id] ?? [:]
+        let hasReaderVersion = hasServerTranslation(post, isFirst: isFirst) || requested[reader] != nil
+        let isSignedIn = DiscourseAuth.shared.isAuthenticated
+        if !hasReaderVersion, requested.isEmpty, !translatingPostIDs.contains(post.id) {
+            guard isSignedIn, let source = post.sourceLocale,
+                  !sameLanguagePostIDs.contains(post.id),
+                  !Self.sameLanguage(source, reader) else { return nil }
         }
-        if (post.translated == true && post.originalCooked != nil) || (isFirst && originalTitle != nil) {
-            return PostTranslation(sourceName: post.sourceName, state: .translated(showingOriginal: showingOriginal))
+
+        // Translating is for signed-in readers; a guest gets what is there.
+        var languages = ServerLanguage.all.filter { language in
+            if language.code == reader { return true }
+            guard isSignedIn else { return false }
+            return post.sourceLocale.map { !Self.sameLanguage($0, language.code) } ?? true
         }
-        if translatingPostIDs.contains(post.id) {
-            return PostTranslation(sourceName: post.sourceName, state: .translating)
+        if let own = languages.firstIndex(where: { $0.code == reader }) {
+            languages.insert(languages.remove(at: own), at: 0)
         }
-        if DiscourseAuth.shared.isAuthenticated,
-           let source = post.sourceLocale,
-           !sameLanguagePostIDs.contains(post.id),
-           !Self.sameLanguage(source, Self.readerLocale) {
-            return PostTranslation(sourceName: post.sourceName, state: .offer)
-        }
-        return nil
+        // Nothing translated on screen yet counts as the original.
+        let picked = pickedLocales[post.id] ?? reader
+        let isShowingOriginal = originalShownPostIDs.contains(post.id)
+            || (requested[picked] == nil && !(picked == reader && hasReaderVersion))
+        return PostTranslation(
+            sourceName: requested.values.lazy.compactMap(\.sourceName).first
+                ?? post.sourceName
+                ?? ServerLanguage.all.first { $0.code == post.sourceLocale }?.name,
+            languages: languages,
+            readyCount: 1 + Set(requested.keys).union(hasReaderVersion ? [reader] : []).count,
+            shownLocale: isShowingOriginal ? nil : picked,
+            isTranslating: translatingPostIDs.contains(post.id)
+        )
+    }
+
+    /// Whether the server sent the post in the reader's language along with
+    /// its original.
+    private func hasServerTranslation(_ post: TopicPost, isFirst: Bool) -> Bool {
+        (post.translated == true && post.originalCooked != nil) || (isFirst && originalTitle != nil)
+    }
+
+    /// The fetched translation in the language picked for this post.
+    private func requestedTranslation(for postID: Int) -> (content: PostContent, title: String?, sourceName: String?)? {
+        requestedTranslations[postID]?[pickedLocales[postID] ?? Self.readerLocale]
     }
 
     /// The body to draw: the original when switched to it, a requested
     /// translation, a revealed ignored reply, else what the server sent.
     private func displayContent(for post: TopicPost) -> PostContent {
         if originalShownPostIDs.contains(post.id) {
-            if requestedTranslations[post.id] == nil, post.translated == true, let original = post.originalCooked {
+            if post.translated == true, let original = post.originalCooked {
                 return parsedOriginal(original, for: post)
             }
             return parsedContent(for: post)
         }
-        if let requested = requestedTranslations[post.id] { return requested.content }
+        if let requested = requestedTranslation(for: post.id) { return requested.content }
         return revealedContent[post.id] ?? parsedContent(for: post)
     }
 
@@ -630,22 +723,26 @@ final class TopicStore {
         return flatten(nestedRoots).first { $0.id == id }
     }
 
-    /// Switches one post (and, for the first post, the title) between the
-    /// translation and the original.
-    func toggleOriginal(postID: Int) {
-        if originalShownPostIDs.contains(postID) {
-            originalShownPostIDs.remove(postID)
-        } else {
-            originalShownPostIDs.insert(postID)
-        }
-        if postID == firstPostID { refreshFirstPost() } else { comments = buildNestedComments(from: nestedRoots) }
-    }
-
-    /// 翻译: asks the server for a translation into the reader's language.
-    /// Stored ones come back at once; others are translated now (signed in,
-    /// 30 an hour).
-    func translate(postID: Int) async {
+    /// Shows one post (and, for the first post, the title) in the language
+    /// picked from its menu; nil is the original. A translation not at hand is
+    /// asked for: stored ones come back at once, others are translated now
+    /// (signed in, 30 an hour).
+    func showPost(_ postID: Int, in locale: String?) async {
         guard let post = findPost(postID), !translatingPostIDs.contains(postID) else { return }
+        guard let locale else {
+            originalShownPostIDs.insert(postID)
+            redrawTranslation(postID)
+            return
+        }
+        let isAtHand = requestedTranslations[postID]?[locale] != nil
+            || (locale == Self.readerLocale && hasServerTranslation(post, isFirst: postID == firstPostID))
+        if isAtHand {
+            pickedLocales[postID] = locale
+            originalShownPostIDs.remove(postID)
+            redrawTranslation(postID)
+            return
+        }
+
         translatingPostIDs.insert(postID)
         redrawTranslation(postID)
         defer {
@@ -653,13 +750,16 @@ final class TopicStore {
             redrawTranslation(postID)
         }
         do {
-            let result = try await client.translatePost(id: postID, locale: Self.readerLocale)
+            let result = try await client.translatePost(id: postID, locale: locale)
             if result.same == true || (result.html ?? "").isEmpty {
-                sameLanguagePostIDs.insert(postID)
+                // Already written in that language: the original is it.
+                if locale == Self.readerLocale { sameLanguagePostIDs.insert(postID) }
+                originalShownPostIDs.insert(postID)
                 return
             }
             let parsed = await PostHTMLParser.parse(NodelocMarkup.cooked(result.html ?? ""))
-            requestedTranslations[postID] = (parsed, result.title, result.sourceName ?? post.sourceName)
+            requestedTranslations[postID, default: [:]][locale] = (parsed, result.title, result.sourceName ?? post.sourceName)
+            pickedLocales[postID] = locale
             originalShownPostIDs.remove(postID)
         } catch {
             ToastCenter.shared.showError(error)
@@ -1176,7 +1276,7 @@ final class TopicStore {
                     authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
-                    redEnvelopeClaim: post.redEnvelopeClaim,
+                    redEnvelopeClaim: redEnvelopeClaim(for: post),
                     votes: post.likeCount,
                     postNumber: postNumber,
                     replyToPostNumber: post.replyToPostNumber,
@@ -1214,6 +1314,9 @@ final class TopicStore {
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)
+            result[result.count - 1].actionCode = post.actionCode
+            result[result.count - 1].canViewDeleted = post.canViewDeleted ?? false
+            result[result.count - 1].deletedTime = post.deletedPostPlaceholder == true ? DiscourseFormat.relative(post.deletedAt) : ""
             result[result.count - 1].translation = translation(for: post)
             let nextTrails = trails + [!isLast]
             let last = kids.count - 1
@@ -1309,6 +1412,13 @@ final class TopicStore {
             }
             return created.postNumber
         } catch {
+            // Not a member yet and the page didn't know: the reader is asked
+            // to join, with the draft kept, rather than told it failed.
+            if (error as? DiscourseError)?.serverCode == "members_only", let slug = topicNodeSlug {
+                canReplyHere = false
+                replyGate = .joinNode(slug: slug)
+                return nil
+            }
             ToastCenter.shared.showError(error)
             return nil
         }
@@ -1337,9 +1447,7 @@ final class TopicStore {
         // The count is known without asking, and the red envelope isn't: a reply
         // claims one, so the banner's remaining count moves.
         totalReplyCount += 1
-        if redEnvelope != nil, let topic = try? await client.topic(id: topicID) {
-            redEnvelope = topic.redEnvelope
-        }
+        await refreshRedEnvelope(topicID: topicID)
         // 回复后才能参与: this reply is what the lottery was waiting for, so
         // ask the server again and let the bar go back to 买票.
         if lottery?.replyRequired == true, lottery?.viewerReplied != true {
@@ -1352,6 +1460,19 @@ final class TopicStore {
         // avoid counting this reply twice.
         totalReplyCount -= 1
         await insertFetchedReplies(ids: [id], topicID: topicID)
+    }
+
+    /// Re-reads the envelope. Keeps what is on screen when it can't: the
+    /// banner going away would say the envelope is gone.
+    private func refreshRedEnvelope(topicID: Int) async {
+        guard redEnvelope != nil, let fresh = try? await client.redEnvelope(topicID: topicID) else { return }
+        redEnvelope = fresh
+    }
+
+    /// What this reply won. The reply tree's endpoint doesn't say, so it is
+    /// looked up in the envelope's own list.
+    private func redEnvelopeClaim(for post: TopicPost) -> RedEnvelopeClaim? {
+        post.redEnvelopeClaim ?? redEnvelope?.claims?.first { $0.postId == post.id }
     }
 
     /// Subscribes to the topic's own bus channel, so new replies announce
@@ -1401,6 +1522,17 @@ final class TopicStore {
         // Already on screen — most often this reader's own reply, which
         // `insertPostedReply` has already placed.
         guard !isLoaded(postID: id), !pendingUpdateIDs.contains(id) else { return }
+
+        // The reader's own reply isn't news to them. One being sent from here
+        // is placed by `insertPostedReply`; one written elsewhere (the web,
+        // another device) just goes in.
+        if let author = NodelocAdapterState.shared.post(id)?.author,
+           let me = DiscourseAuth.shared.username,
+           author.caseInsensitiveCompare(me) == .orderedSame {
+            guard !isSubmitting, let topicID else { return }
+            Task { await insertFetchedReplies(ids: [id], topicID: topicID) }
+            return
+        }
         pendingUpdateIDs.append(id)
     }
 
@@ -1415,6 +1547,8 @@ final class TopicStore {
         let ids = pendingUpdateIDs
         // Cleared first: the pill should stop offering work already in flight.
         pendingUpdateIDs = []
+        // Their authors may have claimed from the envelope.
+        await refreshRedEnvelope(topicID: topicID)
         await insertFetchedReplies(ids: ids, topicID: topicID)
     }
 
@@ -1428,11 +1562,13 @@ final class TopicStore {
         // Skips anything already threaded in. The bus can announce this
         // reader's own reply before `insertPostedReply` places it, which left
         // the id in the pill and a second tap on it added the row twice.
-        let posts = response.postStream.posts.filter { ids.contains($0.id) && !isLoaded(postID: $0.id) }
+        var posts = response.postStream.posts.filter { ids.contains($0.id) && !isLoaded(postID: $0.id) }
         pendingUpdateIDs.removeAll { ids.contains($0) }
         guard !posts.isEmpty else { return }
 
         await parseContents(for: posts)
+        // Again: another insertion may have placed one during the parse.
+        posts.removeAll { isLoaded(postID: $0.id) }
 
         // Oldest first, so a reply whose parent is also new finds it already
         // attached rather than landing at the root.
@@ -1668,7 +1804,8 @@ final class TopicStore {
             } else {
                 await replacePost(id: postID, topicID: topicID)
             }
-            ToastCenter.shared.show(rejudges ? AppString("已提交重新判定，通过后会自动恢复显示") : AppString("已保存修改"))
+            // The new text is on screen; only a re-judge needs saying.
+            if rejudges { ToastCenter.shared.show(AppString("已提交重新判定，通过后会自动恢复显示")) }
             return true
         } catch {
             ToastCenter.shared.showError(error)
@@ -1718,7 +1855,6 @@ final class TopicStore {
             remove(postID: id, from: &nestedRoots)
             comments = buildNestedComments(from: nestedRoots)
             totalReplyCount = max(0, totalReplyCount - 1)
-            ToastCenter.shared.show(AppString("已删除"))
             return true
         } catch {
             ToastCenter.shared.showError(error)
@@ -1733,9 +1869,9 @@ final class TopicStore {
         guard let topicID else { return }
         do {
             try await client.recoverPost(id: id)
+            revealedContent[id] = nil
             await replacePost(id: id, topicID: topicID)
             totalReplyCount += 1
-            ToastCenter.shared.show(AppString("已恢复该回复"))
         } catch {
             ToastCenter.shared.showError(error)
         }
@@ -1757,6 +1893,26 @@ final class TopicStore {
         } catch {
             ToastCenter.shared.showError(error)
         }
+    }
+
+    /// Fetches what a deleted reply said, for the node's managers. The reply
+    /// tree never carries it, for anyone; the topic's own endpoint does.
+    /// Returns whether there is something to show.
+    func revealDeleted(postID: Int) async -> Bool {
+        if revealedContent[postID] != nil { return true }
+        guard !revealingPostIDs.contains(postID) else { return false }
+        revealingPostIDs.insert(postID)
+        comments = buildNestedComments(from: nestedRoots)
+        defer {
+            revealingPostIDs.remove(postID)
+            comments = buildNestedComments(from: nestedRoots)
+        }
+        guard let cooked = try? await client.postCooked(id: postID).cooked, !cooked.isEmpty else {
+            ToastCenter.shared.show(AppString("无法读取正文，请稍后重试"))
+            return false
+        }
+        revealedContent[postID] = await PostHTMLParser.parse(cooked)
+        return true
     }
 
     func deleteTopic() async -> Bool {
@@ -1960,7 +2116,6 @@ final class TopicStore {
                 nestedRoots.insert(pinned, at: 0)
             }
             comments = buildNestedComments(from: nestedRoots)
-            ToastCenter.shared.show(pinnedPostIDs.contains(postID) ? AppString("已置顶该回复") : AppString("已取消置顶"))
         } catch {
             ToastCenter.shared.showError(error)
         }
@@ -1989,7 +2144,6 @@ final class TopicStore {
             acceptedAnswerUsername = withdrawing ? nil : reply?.author
             acceptedAnswerBy = withdrawing ? nil : "author"
             comments = buildNestedComments(from: nestedRoots)
-            ToastCenter.shared.show(withdrawing ? AppString("已撤销采纳") : AppString("已采纳为最佳答案"))
         } catch {
             ToastCenter.shared.showError(error)
         }
@@ -2146,7 +2300,7 @@ final class TopicStore {
                     authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
-                    redEnvelopeClaim: post.redEnvelopeClaim,
+                    redEnvelopeClaim: redEnvelopeClaim(for: post),
                     votes: post.likeCount,
                     postNumber: postNumber,
                     replyToPostNumber: post.replyToPostNumber,
@@ -2176,6 +2330,9 @@ final class TopicStore {
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)
+            result[result.count - 1].actionCode = post.actionCode
+            result[result.count - 1].canViewDeleted = post.canViewDeleted ?? false
+            result[result.count - 1].deletedTime = post.deletedPostPlaceholder == true ? DiscourseFormat.relative(post.deletedAt) : ""
             result[result.count - 1].translation = translation(for: post)
 
             guard !childPosts.isEmpty else { return }

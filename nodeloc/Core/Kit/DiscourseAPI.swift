@@ -1203,6 +1203,19 @@ struct DiscourseClient {
         return (polls, await lotteryCall, await envelopeCall)
     }
 
+    /// The topic's red envelope on its own, after a reply may have claimed one.
+    func redEnvelope(topicID: Int) async throws -> TopicRedEnvelope {
+        let answer: NLRedEnvelopeEnvelope = try await get("api/v1/topics/\(topicID)/red-envelope")
+        return try Self.shaped(DiscourseShape.redEnvelope(answer.redEnvelope))
+    }
+
+    /// The node's reply policy (`members`, `moderators`…) and whether this
+    /// reader has joined it.
+    func nodeReplyPolicy(slug: String) async throws -> (policy: String?, joined: Bool) {
+        let detail: NLNodeDetail = try await get("api/v1/nodes/\(Self.pathEscape(slug))")
+        return (detail.node.replyPolicy, detail.node.joined ?? false)
+    }
+
     private static func replySort(_ sort: String) -> String {
         switch sort {
         case "new", "latest", "newest": return "new"
@@ -2582,8 +2595,9 @@ struct DiscourseClient {
     }
 
     /// One person: their direct conversation (created by the first message).
-    /// Several: a group chat.
-    func createDirectMessageChannel(usernames: [String]) async throws -> ChatChannelResponse {
+    /// Several: a group chat, called `name`; left empty, the server names it
+    /// after its first members.
+    func createDirectMessageChannel(usernames: [String], name: String = "") async throws -> ChatChannelResponse {
         let others = usernames.filter { $0.lowercased() != auth.username?.lowercased() }
         if others.count <= 1, let username = others.first {
             if state.directConversation(with: username) == nil { _ = try? await chatChannelsWithRaw() }
@@ -2593,7 +2607,7 @@ struct DiscourseClient {
             let id = state.pendingDirectID(for: username)
             return try Self.shaped(["channel": DiscourseShape.directChannel(id: id, with: username, avatar: nil, last: nil, unread: 0, muted: false)])
         }
-        let created: NLCreatedGroup = try await sendDecoding("POST", "api/v1/chat/groups", json: ["name": "", "usernames": others])
+        let created: NLCreatedGroup = try await sendDecoding("POST", "api/v1/chat/groups", json: ["name": name, "usernames": others])
         _ = try await chatChannelsWithRaw()
         return try await chatChannel(id: created.group.id)
     }
@@ -2619,9 +2633,25 @@ struct DiscourseClient {
         try await send("POST", "api/v1/chat/groups/\(channelID)/members", json: ["usernames": usernames])
     }
 
-    func removeUserFromChatChannel(channelID: Int, userID: Int) async throws -> Data {
-        guard let username = state.username(forID: userID) else { throw Self.notFound() }
-        return try await send("DELETE", "api/v1/chat/groups/\(channelID)/members/\(Self.pathEscape(username))")
+    // A group chat's owner only, all four; the server refuses anyone else
+    // with `not_owner`.
+
+    func removeFromChatGroup(id: Int, username: String) async throws -> Data {
+        try await send("DELETE", "api/v1/chat/groups/\(id)/members/\(Self.pathEscape(username))")
+    }
+
+    func renameChatGroup(id: Int, name: String) async throws -> Data {
+        try await send("PUT", "api/v1/chat/groups/\(id)", json: ["name": name])
+    }
+
+    /// Hands the group to one of its members.
+    func transferChatGroup(id: Int, to username: String) async throws -> Data {
+        try await send("PUT", "api/v1/chat/groups/\(id)", json: ["owner": username])
+    }
+
+    /// Removes everyone and deletes the conversation with its messages.
+    func dissolveChatGroup(id: Int) async throws -> Data {
+        try await send("DELETE", "api/v1/chat/groups/\(id)")
     }
 
     func chatChannelMemberships(

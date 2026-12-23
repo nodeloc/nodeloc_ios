@@ -3455,6 +3455,16 @@
         }
       }
     },
+    "不填就用帖子标题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defaults to the topic title"
+          }
+        }
+      }
+    },
     "不了" : {
       "localizations" : {
         "en" : {
@@ -25073,6 +25083,16 @@
         }
       }
     },
+    "翻译成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate to"
+          }
+        }
+      }
+    },
     "翻译中…" : {
       "localizations" : {
         "en" : {
@@ -31232,6 +31252,556 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : ", and #AFF must go before the link."
+          }
+        }
+      }
+    },
+    "关闭了这个主题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "closed this topic"
+          }
+        }
+      }
+    },
+    "重新打开了这个主题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reopened this topic"
+          }
+        }
+      }
+    },
+    "主题长时间没有新回帖，已自动关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed automatically after a long time without replies"
+          }
+        }
+      }
+    },
+    "置顶了这个主题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pinned this topic"
+          }
+        }
+      }
+    },
+    "取消了置顶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unpinned this topic"
+          }
+        }
+      }
+    },
+    "把这个主题设为精华" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "featured this topic"
+          }
+        }
+      }
+    },
+    "取消了精华" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "removed this topic from featured"
+          }
+        }
+      }
+    },
+    "迁移了这个主题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "moved this topic"
+          }
+        }
+      }
+    },
+    "把另一个主题合并了进来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "merged another topic into this one"
+          }
+        }
+      }
+    },
+    "更新了主题的状态" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "updated this topic"
+          }
+        }
+      }
+    },
+    "查看原内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View original"
+          }
+        }
+      }
+    },
+    "恢复这条回复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore this reply"
+          }
+        }
+      }
+    },
+    "恢复这条回复？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore this reply?"
+          }
+        }
+      }
+    },
+    "仅版主和作者可见" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only moderators and the author can see this"
+          }
+        }
+      }
+    },
+    "作者自己删除的，只有作者本人能恢复。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted by its author. Only they can restore it."
+          }
+        }
+      }
+    },
+    "删除于 %@。作者可以申诉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted %@. The author can appeal."
+          }
+        }
+      }
+    },
+    "回复会重新显示，作者会收到通知。删除时扣回的声望不会跟着回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The reply will be visible again and its author will be notified. Reputation taken when it was deleted is not returned."
+          }
+        }
+      }
+    },
+    "回复会重新显示在原来的位置。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The reply will be visible again where it was."
+          }
+        }
+      }
+    },
+    "加入节点后才能评论" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join the node to comment"
+          }
+        }
+      }
+    },
+    "加入并评论" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join and comment"
+          }
+        }
+      }
+    },
+    "n/%@ 只允许成员评论。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only members of n/%@ can comment."
+          }
+        }
+      }
+    },
+    "主题已关闭，不能再回复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This topic is closed to new replies"
+          }
+        }
+      }
+    },
+    "这个节点只有版主可以回复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only moderators can reply in this node"
+          }
+        }
+      }
+    },
+    "这个节点只有指定的用户组可以回复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only certain groups can reply in this node"
+          }
+        }
+      }
+    },
+    "你暂时不能在这个节点回复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can't reply in this node right now"
+          }
+        }
+      }
+    },
+    "我：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me: %@"
+          }
+        }
+      }
+    },
+    "%@ 创建了群聊，邀请了 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ created the group and invited %2$@"
+          }
+        }
+      }
+    },
+    "私聊" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direct"
+          }
+        }
+      }
+    },
+    "群聊" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Groups"
+          }
+        }
+      }
+    },
+    "群主" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Owner"
+          }
+        }
+      }
+    },
+    "转让" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer"
+          }
+        }
+      }
+    },
+    "移出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "解散" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disband"
+          }
+        }
+      }
+    },
+    "转让群主" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer ownership"
+          }
+        }
+      }
+    },
+    "移出群聊" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from group"
+          }
+        }
+      }
+    },
+    "修改群名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename group"
+          }
+        }
+      }
+    },
+    "解散群聊" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disband group"
+          }
+        }
+      }
+    },
+    "退出群聊" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave group"
+          }
+        }
+      }
+    },
+    "群名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group name"
+          }
+        }
+      }
+    },
+    "群名称（可不填）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group name (optional)"
+          }
+        }
+      }
+    },
+    "退出这个群聊？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave this group?"
+          }
+        }
+      }
+    },
+    "退出后不再收到这个群的消息，需要群里的成员重新邀请才能回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll stop getting this group's messages and will need a member to invite you back."
+          }
+        }
+      }
+    },
+    "把群主转让给 %@？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make %@ the owner?"
+          }
+        }
+      }
+    },
+    "转让后你就是普通成员了，不能再管理这个群，可以退出。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll become a regular member: you can no longer manage the group, but you can leave it."
+          }
+        }
+      }
+    },
+    "把 %@ 移出群聊？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from the group?"
+          }
+        }
+      }
+    },
+    "移出后只有群主能再把这个人拉回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the owner can add them back."
+          }
+        }
+      }
+    },
+    "管理 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage %@"
+          }
+        }
+      }
+    },
+    "群聊 · %lld 人" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group · %lld people"
+          }
+        }
+      }
+    },
+    " · 你是群主" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · You're the owner"
+          }
+        }
+      }
+    },
+    " · 免打扰" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · Muted"
+          }
+        }
+      }
+    },
+    "最长 30 个字符，所有成员都会看到改名的提示。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 30 characters. Every member will see that the group was renamed."
+          }
+        }
+      }
+    },
+    "解散这个群聊？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disband this group?"
+          }
+        }
+      }
+    },
+    "解散后所有成员都会被移出，聊天记录不再保留。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone will be removed and the messages will be deleted."
+          }
+        }
+      }
+    },
+    "你被移出了群聊「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were removed from “%@”"
+          }
+        }
+      }
+    },
+    "群聊「%@」已被群主解散" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was disbanded by its owner"
           }
         }
       }

@@ -242,6 +242,16 @@ enum DiscourseShape {
         viewerVote > 0 ? "up" : (viewerVote < 0 ? "down" : "none")
     }
 
+    /// Whoever deleted a reply decides who may bring it back: its author for
+    /// one they deleted themselves, the node's managers for one a manager did.
+    private static func canRecover(_ post: NLPost, yours: Bool, canModerate: Bool) -> Bool {
+        switch post.deletedBy {
+        case "author": yours
+        case "moderator": canModerate
+        default: yours || canModerate
+        }
+    }
+
     static func topicPost(_ post: NLPost, canModerate: Bool, nested: Bool = false, topicID: Int? = nil) -> Object {
         let overrides = state.overrides(for: post.id)
         let upvotes = overrides?.upvotes ?? post.upvotes ?? 0
@@ -276,13 +286,14 @@ enum DiscourseShape {
             // The server's own answer when it sent one (topic pages do).
             "can_edit": post.canEdit ?? (!deleted && (yours || canModerate)),
             "can_delete": post.canDelete ?? (!deleted && (yours || canModerate)),
-            "can_recover": deleted && (yours || canModerate),
+            "can_recover": deleted && canRecover(post, yours: yours, canModerate: canModerate),
             "can_view_edit_history": (post.version ?? 1) > 1,
             "yours": yours,
             "bookmarked": overrides?.bookmarked ?? post.viewerBookmarked ?? false,
         ]
         if deleted {
-            object["deleted_at"] = time(post.editedAt ?? post.createdAt)
+            object["deleted_at"] = time(post.deletedAt ?? post.editedAt ?? post.createdAt)
+            object["can_view_deleted"] = canModerate
             object["deleted_post_placeholder"] = true
             // Who removed it, and why, so the placeholder reads like the web's
             // ("deleted by the author" / "deleted by a moderator · reason").
@@ -292,6 +303,8 @@ enum DiscourseShape {
         if post.authorBlocked == true {
             object["ignored_post_placeholder"] = true
         }
+        // 「某某置顶了主题」 and the like: a status row, not a reply.
+        if post.kind == "action" { object["action_code"] = post.actionCode ?? "" }
         // Hidden: everyone sees the placeholder; the author and managers get
         // the content and why (`hidden_reason`, `hidden_note`), and the
         // author whether an edit re-judges it.
@@ -374,11 +387,7 @@ enum DiscourseShape {
             }
             if let redEnvelope, post.postNumber > 1,
                let claim = redEnvelope.claims?.first(where: { $0.postId == post.id }) {
-                object["red_envelope_claim"] = [
-                    "post_id": post.id,
-                    "points_received": value(claim.points),
-                    "created_at": time(claim.createdAt),
-                ] as Object
+                object["red_envelope_claim"] = redEnvelopeClaim(claim)
             }
             posts.append(object)
         }
@@ -412,6 +421,7 @@ enum DiscourseShape {
                 "can_edit": first?.canEdit ?? (isAuthor || canModerate),
                 "can_delete": first?.canDelete ?? (isAuthor || canModerate),
                 "can_moderate": canModerate,
+                "can_reply": value(detail.permissions?.reply),
                 "can_close_topic": canModerate,
                 "can_pin_unpin_topic": canModerate,
                 "can_banner_topic": false,
@@ -616,9 +626,20 @@ enum DiscourseShape {
             "claimed_count": claimed,
             "remaining_points": value(envelope.remainingPoints),
             "available_count": max(total - claimed, 0),
-            "exhausted": envelope.ended ?? (claimed >= total),
+            // `ended` is expiry or settlement; an envelope emptied before that
+            // still says false.
+            "exhausted": (envelope.ended ?? false) || claimed >= total,
             "claim_percentage": total > 0 ? Double(claimed) / Double(total) * 100 : 0,
             "created_at": time(envelope.createdAt),
+            "claims": (envelope.claims ?? []).map(redEnvelopeClaim),
+        ]
+    }
+
+    static func redEnvelopeClaim(_ claim: NLRedEnvelope.Claim) -> Object {
+        [
+            "post_id": value(claim.postId),
+            "points_received": value(claim.points),
+            "created_at": time(claim.createdAt),
         ]
     }
 
@@ -774,15 +795,28 @@ enum DiscourseShape {
         ]
     }
 
-    static func lastMessage(excerpt: String?, kind: String?, sender: String?, at: String?) -> Object {
+    /// `showsSender` puts who said it in front, for a group chat's row.
+    static func lastMessage(
+        excerpt: String?,
+        kind: String?,
+        event: NLChatEvent? = nil,
+        sender: String?,
+        at: String?,
+        showsSender: Bool = false
+    ) -> Object {
         var text = excerpt ?? ""
         switch kind {
         case "image": text = AppString("[图片]")
         case "video": text = AppString("[视频]")
         case "sticker": text = AppString("[表情]")
         case "deleted": text = AppString("[消息已删除]")
-        case "event": text = text.isEmpty ? AppString("[系统消息]") : text
+        case "event":
+            if let event { text = eventText(event, actor: sender ?? "") }
+            if text.isEmpty { text = AppString("[系统消息]") }
         default: break
+        }
+        if showsSender, kind != "event", !text.isEmpty, let sender, !sender.isEmpty {
+            text = isMe(sender) ? AppString("我：\(text)") : AppString("\(sender)：\(text)")
         }
         var object: Object = ["message": text, "excerpt": text, "cooked": text, "created_at": time(at)]
         if let sender, !sender.isEmpty { object["user"] = chatUser(sender) }
@@ -798,7 +832,7 @@ enum DiscourseShape {
             "description": value(channel.description),
             "chatable_type": "Category",
             "chatable": ["id": channel.id, "name": channel.name, "slug": value(channel.slug)] as Object,
-            "last_message": lastMessage(excerpt: channel.excerpt, kind: channel.lastKind, sender: channel.lastSender, at: channel.lastMessageAt),
+            "last_message": lastMessage(excerpt: channel.excerpt, kind: channel.lastKind, event: channel.lastEvent, sender: channel.lastSender, at: channel.lastMessageAt),
             "current_user_membership": [
                 "unread_count": channel.unreadCount ?? 0,
                 "following": channel.joined ?? false,
@@ -821,7 +855,15 @@ enum DiscourseShape {
                 "group": true,
                 "users": members.map { chatUser($0) },
             ] as Object,
-            "last_message": lastMessage(excerpt: group.excerpt, kind: group.lastKind, sender: group.lastSender, at: group.lastMessageAt),
+            "group_chat": [
+                "owner": value(group.owner),
+                "owner_me": group.ownerMe ?? false,
+                "member_count": value(group.memberCount),
+            ] as Object,
+            "last_message": lastMessage(
+                excerpt: group.excerpt, kind: group.lastKind, event: group.lastEvent,
+                sender: group.lastSender, at: group.lastMessageAt, showsSender: true
+            ),
             "current_user_membership": [
                 "unread_count": group.unreadCount ?? 0,
                 "following": true,
@@ -901,7 +943,7 @@ enum DiscourseShape {
         // has none in the list either.
         if room.lastMessageAt != nil || room.excerpt?.isEmpty == false || room.lastKind != nil {
             object["last_message"] = lastMessage(
-                excerpt: room.excerpt, kind: room.lastKind, sender: room.lastSender, at: room.lastMessageAt
+                excerpt: room.excerpt, kind: room.lastKind, event: room.lastEvent, sender: room.lastSender, at: room.lastMessageAt
             )
         }
         return object
@@ -950,6 +992,7 @@ enum DiscourseShape {
             "available_flags": [Any](),
             "reactions": [Any](),
         ]
+        if message.event != nil { object["is_event"] = true }
         if deleted { object["deleted_at"] = time(message.createdAt) }
         if let reply = message.reply {
             var quoted: Object = ["id": reply.id, "excerpt": value(reply.excerpt), "message": value(reply.excerpt), "cooked": value(reply.excerpt)]
@@ -961,10 +1004,18 @@ enum DiscourseShape {
         return object
     }
 
-    static func eventText(_ event: NLChatEvent, actor: String) -> String {
-        let names = (event.users ?? []).map(\.username).joined(separator: "、")
+    private static func isMe(_ username: String) -> Bool {
+        state.me?.username.lowercased() == username.lowercased()
+    }
+
+    static func eventText(_ event: NLChatEvent, actor sender: String) -> String {
+        let actor = isMe(sender) ? AppString("你") : sender
+        let names = (event.users ?? [])
+            .map { $0.me == true || isMe($0.username) ? AppString("你") : $0.username }
+            .joined(separator: "、")
         switch event.type {
-        case "group_created": return AppString("\(actor) 创建了群聊")
+        case "group_created":
+            return names.isEmpty ? AppString("\(actor) 创建了群聊") : AppString("\(actor) 创建了群聊，邀请了 \(names)")
         case "member_added": return AppString("\(actor) 邀请 \(names) 加入了群聊")
         case "member_removed": return AppString("\(actor) 将 \(names) 移出了群聊")
         case "member_left": return AppString("\(actor) 退出了群聊")

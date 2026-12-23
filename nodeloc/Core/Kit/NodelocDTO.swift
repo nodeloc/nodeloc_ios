@@ -558,6 +558,8 @@ nonisolated struct NLPost: Codable, Sendable {
     /// deletion, and only when one was written.
     let deletedBy: String?
     let deleteReason: String?
+    /// When it was deleted; only on a deleted post.
+    let deletedAt: String?
     /// Pending reports against this post and the review item they belong to.
     /// Managers of the node only.
     let reportCount: Int?
@@ -1467,6 +1469,8 @@ nonisolated struct NLNode: Codable, Sendable {
     let icon: String?
     let visibility: String?
     let topicPolicy: String?
+    /// Who may reply: `anyone`, `members`, `groups` or `moderators`.
+    let replyPolicy: String?
     let official: Bool?
     let inHomeFeed: Bool?
     let topicCount: Int?

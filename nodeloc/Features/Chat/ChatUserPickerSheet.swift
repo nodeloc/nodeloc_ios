@@ -29,6 +29,11 @@ struct ChatUserPickerSheet: View {
     let title: String
     let confirmLabel: String
     var friendRule: FriendRule = .whenSeveral
+    /// Where to put the group's name, for a caller that starts one: asked for
+    /// once enough people are picked to make a group.
+    var groupName: Binding<String>?
+    /// How many may be picked. The server has the last word.
+    var maxSelection = 10
     /// Returns whether it succeeded; a failure keeps the sheet open with the
     /// selection intact.
     let onConfirm: ([String]) async -> Bool
@@ -44,11 +49,6 @@ struct ChatUserPickerSheet: View {
     /// until the server has answered; an older server never answers, and
     /// then nobody is marked.
     @State private var friendship: [String: Bool] = [:]
-
-    /// The server caps a direct message's participants
-    /// (`chat_max_direct_message_users`); this is the site default, and the
-    /// server is still the authority.
-    private static let maxSelection = 10
 
     var body: some View {
         NavigationStack {
@@ -66,6 +66,19 @@ struct ChatUserPickerSheet: View {
 
                 if !selected.isEmpty {
                     selectedStrip
+                }
+
+                if let groupName, selected.count > 1 {
+                    TextField(AppString("群名称（可不填）"), text: groupName)
+                        .font(Theme.body(15))
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
+                        .background(Theme.surface, in: Capsule())
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                        .onChange(of: groupName.wrappedValue) { _, name in
+                            if name.count > 30 { groupName.wrappedValue = String(name.prefix(30)) }
+                        }
                 }
 
                 if !blockedNames.isEmpty {
@@ -228,10 +241,10 @@ struct ChatUserPickerSheet: View {
     private func toggle(_ user: DiscourseUser) {
         if let index = selected.firstIndex(where: { $0.id == user.id }) {
             selected.remove(at: index)
-        } else if selected.count < Self.maxSelection {
+        } else if selected.count < maxSelection {
             selected.append(user)
         } else {
-            ToastCenter.shared.show(AppString("最多选择 \(Self.maxSelection) 人"))
+            ToastCenter.shared.show(AppString("最多选择 \(maxSelection) 人"))
         }
     }
 

@@ -222,6 +222,12 @@ struct PostComment: Identifiable {
     /// The translation note under the body: translated (and which is
     /// showing), a 翻译 offer, or one in flight. Nil for none.
     var translation: PostTranslation? = nil
+    /// Set on a status row (「置顶了这个主题」) rather than a reply.
+    var actionCode: String? = nil
+    /// The reader manages the node, so a deleted reply's body can be read.
+    var canViewDeleted = false
+    /// When it was deleted, as shown; empty for a reply that wasn't.
+    var deletedTime = ""
     /// Pending reports against this reply, for a manager of the node.
     let reportCount: Int?
     /// Times it was edited since publishing (`version - 1`). Above zero, the
@@ -352,8 +358,8 @@ struct UserProfileTarget: Identifiable, Hashable {
 
 struct Chat: Identifiable, Hashable {
     let id: Int
-    let name: String
-    let letter: String
+    var name: String
+    var letter: String
     let variant: Int
     let lastMsg: String
     let time: String
@@ -364,6 +370,10 @@ struct Chat: Identifiable, Hashable {
     var threadUnreadCount: Int = 0
     /// Set when the row is a node's group chat (节点群).
     var node: ChatNodeInfo? = nil
+    /// A group chat (群聊), which has a name of its own and no picture.
+    var isGroup = false
+    /// One other person, rather than a group, a channel or a node's chat.
+    var isDirect = false
 }
 
 /// The node side of a chat row that is a node's group chat: enough to draw
@@ -520,6 +530,9 @@ struct ChatConversationMessage: Identifiable, Hashable {
     /// per message, so authorship is the client-side rule and the server is the
     /// real gate — a refusal surfaces as an error.
     var canModify: Bool { isMine }
+    /// Something that happened (someone joined, the group was renamed), drawn
+    /// as a line of its own rather than as words from its author.
+    var isEvent = false
     var content: [ChatContentFragment] = []
     var media: [PostMedia] = []
     /// Video uploads. Separate from `media`, which is images: the two need
@@ -1406,15 +1419,14 @@ struct PostHiddenState: Equatable, Sendable {
 
 /// A post's translation note (mobile-api.md 帖子翻译).
 struct PostTranslation: Equatable {
-    enum State: Equatable {
-        /// The reader's-language version exists; `showingOriginal` says
-        /// which one is on screen.
-        case translated(showingOriginal: Bool)
-        /// Not translated yet and not in the reader's language: 翻译.
-        case offer
-        case translating
-    }
     /// The original's language in its own name (「简体中文」).
     let sourceName: String?
-    let state: State
+    /// The languages it can be read in besides the original, the reader's own
+    /// first.
+    let languages: [ServerLanguage]
+    /// How many versions are at hand, the original included.
+    let readyCount: Int
+    /// The translation on screen; nil while it is the original.
+    let shownLocale: String?
+    let isTranslating: Bool
 }

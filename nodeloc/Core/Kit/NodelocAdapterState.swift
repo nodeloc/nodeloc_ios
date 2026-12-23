@@ -61,7 +61,7 @@ final class NodelocAdapterState {
         let updated = NLNode(
             id: node.id, parentId: node.parentId, slug: node.slug, name: node.name,
             description: node.description, color: node.color, logoUrl: node.logoUrl, icon: node.icon,
-            visibility: node.visibility, topicPolicy: node.topicPolicy, official: node.official,
+            visibility: node.visibility, topicPolicy: node.topicPolicy, replyPolicy: node.replyPolicy, official: node.official,
             inHomeFeed: node.inHomeFeed, topicCount: node.topicCount, postCount: node.postCount,
             memberCount: count, ownerId: node.ownerId, createdAt: node.createdAt, joined: joined,
             favorite: node.favorite, notificationLevel: node.notificationLevel, chatMode: node.chatMode

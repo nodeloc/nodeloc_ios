@@ -81,6 +81,8 @@ struct PostDetailOverlay: View {
     /// 编辑历史 for the topic's first post or a reply.
     @State private var historyTarget: EditHistoryTarget?
     @State private var deleteTargetPostID: Int?
+    /// A deleted reply being brought back, while it asks first.
+    @State private var recoverTarget: PostComment?
     /// Post whose reaction breakdown is open.
     @State private var reactionDetail: ReactionTarget?
 
@@ -114,6 +116,9 @@ struct PostDetailOverlay: View {
     /// Bumped to open the reply panel focused (see `ReplyComposer.focusRequest`).
     @State private var replyFocusRequest = 0
     @State private var replyCollapseRequest = 0
+    /// 加入节点后才能评论, and what to go on with once joined.
+    @State private var showsJoinPrompt = false
+    @State private var afterJoining: (() -> Void)?
     /// The reply panel is up: the page behind it dims (App-iOS-Reply).
     @State private var replyPanelOpen = false
 
@@ -263,6 +268,23 @@ struct PostDetailOverlay: View {
         ) {
             Button("好", role: .cancel) { topic.pluginErrorText = nil }
         }
+        // Only the node's members may reply: join from here and carry on.
+        .alert(AppString("加入节点后才能评论"), isPresented: $showsJoinPrompt) {
+            Button(AppString("加入并评论")) {
+                let next = afterJoining
+                afterJoining = nil
+                Task { if await topic.joinNodeToReply() { next?() } }
+            }
+            Button(AppString("取消"), role: .cancel) { afterJoining = nil }
+        } message: {
+            if case .joinNode(let slug) = topic.replyGate {
+                Text(AppString("n/\(slug) 只允许成员评论。"))
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NodeMembership.didChange)) { note in
+            guard let id = note.userInfo?["id"] as? Int, let joined = note.userInfo?["joined"] as? Bool else { return }
+            topic.nodeMembershipChanged(id: id, joined: joined)
+        }
         // 置顶设置: node pin / global pin / banner / dismiss-for-me.
         .alert(
             topic.isTopicClosed ? AppString("重新开放这个主题？") : AppString("关闭这个主题？"),
@@ -380,6 +402,21 @@ struct PostDetailOverlay: View {
                 Task { await topic.deletePost(id: postID) }
             }
             Button("取消", role: .cancel) { deleteTargetPostID = nil }
+        }
+        .alert(
+            AppString("恢复这条回复？"),
+            isPresented: Binding(
+                get: { recoverTarget != nil },
+                set: { if !$0 { recoverTarget = nil } }
+            ),
+            presenting: recoverTarget
+        ) { target in
+            Button(AppString("恢复显示")) { Task { await topic.recoverPost(id: target.id) } }
+            Button(AppString("取消"), role: .cancel) {}
+        } message: { target in
+            Text(target.deletedByModerator
+                ? AppString("回复会重新显示，作者会收到通知。删除时扣回的声望不会跟着回来。")
+                : AppString("回复会重新显示在原来的位置。"))
         }
         .alert(
             AppString("删除整个主题？"),
@@ -1042,8 +1079,7 @@ struct PostDetailOverlay: View {
                     // Also switches the title (`displayTitle`).
                     PostTranslationNote(
                         translation: translation,
-                        onToggle: { withAnimation(.quicker) { topic.toggleOriginal(postID: firstPostID) } },
-                        onTranslate: { Task { await topic.translate(postID: firstPostID) } }
+                        onSelect: { locale in Task { await topic.showPost(firstPostID, in: locale) } }
                     )
                 }
 
@@ -1426,9 +1462,34 @@ struct PostDetailOverlay: View {
     /// Dismisses the video cover's keyboard target and focuses the reply box.
     private func focusReplyField() {
         guard DiscourseAuth.shared.isAuthenticated else { return }
-        lotteryReplyMode = true
-        isReplyFocused = true
-        replyFocusRequest += 1
+        whenReplyAllowed {
+            lotteryReplyMode = true
+            isReplyFocused = true
+            replyFocusRequest += 1
+        }
+    }
+
+    /// Runs `action` if this reader may reply. Otherwise says why not — or,
+    /// when joining the node is all it takes, offers that and runs it after.
+    private func whenReplyAllowed(_ action: @escaping () -> Void) {
+        switch topic.replyGate {
+        case .open:
+            action()
+        case .joinNode:
+            afterJoining = action
+            showsJoinPrompt = true
+        case .closed(let reason):
+            ToastCenter.shared.show(reason)
+        }
+    }
+
+    /// What the folded reply bar says when replying isn't open.
+    private var replyBlockedText: String? {
+        switch topic.replyGate {
+        case .open: nil
+        case .joinNode: AppString("加入节点后才能评论")
+        case .closed(let reason): reason
+        }
     }
 
 
@@ -1698,10 +1759,12 @@ struct PostDetailOverlay: View {
 
     /// Opens the composer targeting a specific user's post.
     private func startReply(to author: String?, postNumber: Int) {
-        replyTarget = author
-        replyTargetNumber = postNumber
-        isReplyFocused = true
-        replyFocusRequest += 1
+        whenReplyAllowed {
+            replyTarget = author
+            replyTargetNumber = postNumber
+            isReplyFocused = true
+            replyFocusRequest += 1
+        }
     }
 
     /// Opens the composer pre-filled to repost this topic: original title, plus
@@ -1800,6 +1863,12 @@ struct PostDetailOverlay: View {
 
                         if comment.isLoadMore {
                             loadMoreChildrenRow(comment)
+                        } else if comment.actionCode != nil {
+                            TopicActionRow(comment: comment) { openProfile($0) }
+                                .id(ReplyAnchor(postNumber: comment.postNumber))
+                                .onAppear { builtRows.numbers.insert(comment.postNumber) }
+                                .onDisappear { builtRows.numbers.remove(comment.postNumber) }
+                                .onScrollVisibilityChange(threshold: 0.5) { reader.setVisible(comment.postNumber, $0) }
                         } else {
                             NestedReplyRow(
                                 comment: comment,
@@ -1819,7 +1888,8 @@ struct PostDetailOverlay: View {
                                 onReactionDetail: {
                                     reactionDetail = ReactionTarget(postID: comment.id)
                                 },
-                                onRecover: { Task { await topic.recoverPost(id: comment.id) } },
+                                onRecover: { recoverTarget = comment },
+                                onViewDeleted: { await topic.revealDeleted(postID: comment.id) },
                                 onReveal: { Task { await topic.revealIgnored(postID: comment.id) } },
                                 onImageTap: { image in
                                     // Page through just this reply's images.
@@ -1829,8 +1899,7 @@ struct PostDetailOverlay: View {
                                 },
                                 onEdit: { editTarget = EditTarget(postID: comment.id) },
                                 onAppeal: { appealPostID = AppealPostTarget(id: comment.id) },
-                                onToggleTranslation: { topic.toggleOriginal(postID: comment.id) },
-                                onTranslate: { Task { await topic.translate(postID: comment.id) } }
+                                onSelectLanguage: { locale in Task { await topic.showPost(comment.id, in: locale) } }
                             )
                             // Scroll anchor for notification deep links (/t/…/<post>).
                             .id(ReplyAnchor(postNumber: comment.postNumber))
@@ -2072,7 +2141,7 @@ struct PostDetailOverlay: View {
                 lottery: lottery,
                 isGuest: !isSignedIn,
                 onReply: {
-                    if isSignedIn { lotteryReplyMode = true } else { requestLogin(app, .reply) }
+                    if isSignedIn { whenReplyAllowed { lotteryReplyMode = true } } else { requestLogin(app, .reply) }
                 },
                 onGuest: { requestLogin(app, .generic) },
                 onBuy: { quantity, isRandom in
@@ -2119,30 +2188,37 @@ struct PostDetailOverlay: View {
             isSubmitting: topic.isSubmitting,
             isAuthenticated: DiscourseAuth.shared.isAuthenticated,
             onRequestLogin: { requestLogin(app, .reply) },
+            blockedText: isSignedIn ? replyBlockedText : nil,
+            onBlocked: isSignedIn && topic.replyGate != .open ? { focusReplyField() } : nil,
             replyingTo: replyTarget,
             onClearReplyTarget: {
                 replyTarget = nil
                 replyTargetNumber = nil
             },
-            onSubmit: {
-                let text = draft
-                let replyTo = replyTargetNumber
-                Task {
-                    if await topic.submitReply(text, topicID: post.id, replyToPostNumber: replyTo) != nil {
-                        draft = ""          // resets + collapses the composer
-                        replyTarget = nil
-                        replyTargetNumber = nil
-                        postedReplyEdge = postedEdge(nestedUnder: replyTo)
-                        if !topic.lastReplyHeld { ToastCenter.shared.show(AppString("回复已发布")) }
-                    }
-                }
-            },
+            onSubmit: { submitReply(for: post) },
             expandsOnAppear: expandsOnAppear,
             focusRequest: replyFocusRequest,
             collapseRequest: replyCollapseRequest,
             onExpandedChange: { replyPanelOpen = $0 },
             onCollapse: { lotteryReplyMode = false }
         )
+    }
+
+    private func submitReply(for post: Post) {
+        let text = draft
+        let replyTo = replyTargetNumber
+        Task {
+            if await topic.submitReply(text, topicID: post.id, replyToPostNumber: replyTo) != nil {
+                draft = ""          // resets + collapses the composer
+                replyTarget = nil
+                replyTargetNumber = nil
+                // The page scrolls to the new reply; no notice on top of that.
+                postedReplyEdge = postedEdge(nestedUnder: replyTo)
+            } else if case .joinNode = topic.replyGate {
+                // Refused for not being a member: join, then send the draft.
+                whenReplyAllowed { submitReply(for: post) }
+            }
+        }
     }
 
     /// Mirrors where the store put the row.
@@ -2192,6 +2268,67 @@ struct PostDetailOverlay: View {
     }
 }
 
+/// 「某某置顶了这个主题」: something done to the topic, in its place among the
+/// replies. One quiet line, as on the web — nothing to vote on or answer.
+private struct TopicActionRow: View {
+    let comment: PostComment
+    let onOpenAuthor: (UserProfileTarget) -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+            if comment.author != "system", !comment.author.isEmpty {
+                Button {
+                    onOpenAuthor(UserProfileTarget(username: comment.author, displayName: comment.authorName, avatarURL: comment.avatarURL))
+                } label: {
+                    Text(verbatim: "u/\(comment.author)")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.pressable)
+            }
+            Text(label)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(comment.time)
+                .foregroundStyle(Theme.textFaint)
+                .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textMuted)
+        .padding(.vertical, 12)
+    }
+
+    private var symbol: String {
+        switch comment.actionCode {
+        case "pinned": "pin"
+        case "unpinned": "pin.slash"
+        case "closed", "autoclosed": "lock"
+        case "opened": "lock.open"
+        case "featured", "unfeatured": "star"
+        default: "checkmark.shield"
+        }
+    }
+
+    /// The web's wording (`actionLabels` in pages.go).
+    private var label: String {
+        switch comment.actionCode {
+        case "closed": AppString("关闭了这个主题")
+        case "opened": AppString("重新打开了这个主题")
+        case "autoclosed": AppString("主题长时间没有新回帖，已自动关闭")
+        case "pinned": AppString("置顶了这个主题")
+        case "unpinned": AppString("取消了置顶")
+        case "featured": AppString("把这个主题设为精华")
+        case "unfeatured": AppString("取消了精华")
+        case "moved": AppString("迁移了这个主题")
+        case "merged": AppString("把另一个主题合并了进来")
+        default: AppString("更新了主题的状态")
+        }
+    }
+}
+
 private struct NestedReplyRow: View {
     let comment: PostComment
     /// The author's 头衔 design, resolved once per topic by the store.
@@ -2209,19 +2346,19 @@ private struct NestedReplyRow: View {
     let onReactionDetail: () -> Void
     /// Undeletes the reply (staff, `can_recover`).
     var onRecover: (() -> Void)?
+    /// Fetches what a deleted reply said (the node's managers); false when it
+    /// couldn't.
+    var onViewDeleted: (() async -> Bool)?
     /// Fetches back the body of a reply hidden by the viewer's ignore list.
     var onReveal: (() -> Void)?
     var onImageTap: ((PostImage) -> Void)?
     /// For the author of a hidden reply: edit it (re-judged) or appeal it.
     var onEdit: (() -> Void)?
     var onAppeal: (() -> Void)?
-    /// The translation note's two actions: switch to the original and back,
-    /// and 翻译.
-    var onToggleTranslation: (() -> Void)?
-    var onTranslate: (() -> Void)?
+    /// A language picked from the translation menu; nil is the original.
+    var onSelectLanguage: ((String?) -> Void)?
 
-    /// Staff-only, local: a deleted reply arrives with its body intact for
-    /// staff, so revealing it is a disclosure toggle rather than a request.
+    /// A deleted reply's original is open under its placeholder.
     @State private var showsDeletedContent = false
 
     var body: some View {
@@ -2262,22 +2399,19 @@ private struct NestedReplyRow: View {
         return AppString("这条回复已被版主删除 · \(reason)")
     }
 
+    @ViewBuilder
     private var placeholderRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        if comment.isDeletedPlaceholder {
+            deletedRow
+        } else {
             HStack(spacing: 8) {
-                Image(systemName: comment.isDeletedPlaceholder ? "trash" : "eye.slash")
+                Image(systemName: "eye.slash")
                     .font(.system(size: 11, weight: .semibold))
                 Text(placeholderLabel)
                     .font(Theme.body(12))
 
-                // Staff get the deleted body in the same payload, so this only
-                // toggles disclosure. An ignored reply's body has to be
-                // fetched, hence the spinner.
-                if comment.isDeletedPlaceholder, canRevealDeleted {
-                    placeholderButton(showsDeletedContent ? "eye.slash" : "eye") {
-                        withAnimation(.quick) { showsDeletedContent.toggle() }
-                    }
-                } else if comment.isIgnoredPlaceholder, let onReveal {
+                // An ignored reply's body has to be fetched, hence the spinner.
+                if let onReveal {
                     if comment.isRevealing {
                         ProgressView()
                             .controlSize(.mini)
@@ -2286,25 +2420,108 @@ private struct NestedReplyRow: View {
                     }
                 }
 
-                if comment.canRecover, let onRecover {
-                    placeholderButton("arrow.uturn.backward", action: onRecover)
-                }
-
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Theme.textFaint)
+            .padding(.vertical, 2)
+        }
+    }
 
-            if showsDeletedContent, canRevealDeleted {
-                fullRow
+    /// A deleted reply as the web draws it: the author's line stays, the body
+    /// is the reason it's gone, and a manager can open what it said.
+    private var deletedRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !comment.author.isEmpty { replyHeader }
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "trash")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(placeholderLabel)
+                    .font(Theme.body(12))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if comment.isRevealing {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else if comment.canViewDeleted || !comment.content.isEmpty {
+                    deletedAction(showsDeletedContent ? AppString("收起") : AppString("查看原内容"), action: toggleDeletedContent)
+                } else if comment.canRecover, let onRecover {
+                    // Its author can bring it back but isn't sent the body.
+                    deletedAction(AppString("恢复这条回复"), action: onRecover)
+                }
+            }
+            .foregroundStyle(Theme.textFaint)
+
+            if showsDeletedContent, !comment.content.isEmpty {
+                deletedOriginal
             }
         }
         .padding(.vertical, 2)
     }
 
-    /// True when there is actually something behind the placeholder: staff
-    /// payloads keep `cooked`, everyone else's are blanked.
-    private var canRevealDeleted: Bool {
-        !comment.content.isEmpty
+    private func toggleDeletedContent() {
+        guard !showsDeletedContent, comment.content.isEmpty, let onViewDeleted else {
+            withAnimation(.quick) { showsDeletedContent.toggle() }
+            return
+        }
+        Task {
+            if await onViewDeleted() { withAnimation(.quick) { showsDeletedContent = true } }
+        }
+    }
+
+    private var deletedOriginal: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(AppString("仅版主和作者可见"))
+                .font(Theme.body(11, weight: .semibold))
+                .foregroundStyle(Theme.textMuted)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Theme.divider.opacity(0.5), in: Capsule())
+
+            PostContentView(content: comment.content, metrics: .reply, onImageTap: onImageTap)
+                .environment(\.postImageThumbnails, true)
+
+            Text(deletedNote)
+                .font(Theme.body(12))
+                .foregroundStyle(Theme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if comment.canRecover, let onRecover {
+                Button(action: onRecover) {
+                    Text(AppString("恢复这条回复"))
+                        .font(Theme.body(13, weight: .bold))
+                        .foregroundStyle(Theme.bg)
+                        .padding(.horizontal, 14)
+                        .frame(height: 34)
+                        .background(Theme.text, in: Capsule())
+                }
+                .buttonStyle(.pressable)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Theme.divider, lineWidth: 1)
+        }
+    }
+
+    private var deletedNote: String {
+        guard comment.deletedByModerator else { return AppString("作者自己删除的，只有作者本人能恢复。") }
+        return AppString("删除于 \(comment.deletedTime)。作者可以申诉。")
+    }
+
+    private func deletedAction(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body(12, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .fixedSize()
     }
 
     private func placeholderButton(_ systemImage: String, action: @escaping () -> Void) -> some View {
@@ -2358,8 +2575,7 @@ private struct NestedReplyRow: View {
                     if let translation = comment.translation {
                         PostTranslationNote(
                             translation: translation,
-                            onToggle: { onToggleTranslation?() },
-                            onTranslate: { onTranslate?() }
+                            onSelect: { onSelectLanguage?($0) }
                         )
                     }
                 }
