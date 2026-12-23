@@ -294,9 +294,6 @@ nonisolated struct LotteryDraft: Sendable, Equatable {
 
     /// Mirrors `disableSave` + the validation getters in lottery-ui-builder.gjs.
     func validationError(limits: LotteryLimits, now: Date = Date()) -> String? {
-        if title.trimmingCharacters(in: .whitespaces).isEmpty {
-            return AppString("请填写抽奖标题。")
-        }
         if minParticipants < 1 {
             return AppString("最少参与人数至少为 1。")
         }
@@ -726,7 +723,7 @@ struct LotterySheet: View {
             Form {
                 Section("基本") {
                     LabeledContent("标题") {
-                        TextField("抽奖标题", text: $working.title)
+                        TextField(AppString("不填就用帖子标题"), text: $working.title)
                             .multilineTextAlignment(.trailing)
                     }
                     DatePicker(

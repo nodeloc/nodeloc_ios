@@ -3455,6 +3455,16 @@
         }
       }
     },
+    "不填就用帖子标题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defaults to the topic title"
+          }
+        }
+      }
+    },
     "不了" : {
       "localizations" : {
         "en" : {

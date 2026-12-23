@@ -1848,20 +1848,29 @@ final class ComposeStore {
     var redEnvelopeLimits = RedEnvelopeLimits.default
     var isLotteryEnabled = true
     var lotteryLimits = LotteryLimits.default
-    var trustLevelNames: [Int: String] = ComposeStore.fallbackTrustLevels
+    var trustLevelNames: [Int: String] = ComposeStore.lotteryThresholds()
     var userPoints: Int?
     /// Set when the topic posted but a follow-up record didn't, so the composer
     /// can retry instead of silently dropping it.
     var pendingRedEnvelopeTopicID: Int?
     var pendingLotteryPostID: Int?
+    /// The published topic's title, which a lottery without one of its own
+    /// goes by. Kept for a retry.
+    private var lotteryDefaultTitle = ""
     /// True once a topic has been created. Guards against a second 发帖 tap
     /// after a follow-up failure, which would duplicate the topic and re-charge
     /// the red envelope.
     private(set) var hasPublished = false
 
-    static let fallbackTrustLevels: [Int: String] = [
-        0: AppString("新用户"), 1: AppString("基本用户"), 2: AppString("成员"), 3: AppString("活跃用户"), 4: AppString("领导者"),
-    ]
+    /// What a lottery's 参与门槛 can be set to: the server's tier names, or the
+    /// app's own copy of them for any it didn't send. Level 0 lets everyone
+    /// in, so it reads 不限, as on the web.
+    static func lotteryThresholds(_ served: [Int: String] = [:]) -> [Int: String] {
+        var names = Dictionary(uniqueKeysWithValues: Tier.names.indices.map { ($0, LotteryText.tierName($0)) })
+        names.merge(served) { _, served in served }
+        names[0] = AppString("不限")
+        return names
+    }
 
     /// Mirrors discourse-community's composer picker: nodes are the
     /// sub-categories from `site.json` (which the plugin augments with
@@ -1953,15 +1962,7 @@ final class ComposeStore {
             maxTicketsPerUser: settings?.lotteryMaxTicketsPerUser ?? LotteryLimits.default.maxTicketsPerUser,
             maxDrawDays: settings?.lotteryMaxDrawDays ?? LotteryLimits.default.maxDrawDays
         )
-        // `site.json` gives machine names ("newuser", "basic"), not display
-        // names, so the localized fallback wins wherever it has an entry. Only
-        // levels the fallback doesn't know about come from the server.
-        if let levels = site?.trustLevels, !levels.isEmpty {
-            trustLevelNames = levels.namesByLevel.merging(
-                ComposeStore.fallbackTrustLevels,
-                uniquingKeysWith: { _, localized in localized }
-            )
-        }
+        trustLevelNames = ComposeStore.lotteryThresholds(site?.trustLevels?.namesByLevel ?? [:])
 
         userPoints = currentUser?.gamificationScore
     }
@@ -2027,6 +2028,7 @@ final class ComposeStore {
         // id, the lottery by *post* id — and each can fail independently.
         pendingRedEnvelopeTopicID = redEnvelope == nil ? nil : created.topicId
         pendingLotteryPostID = lottery == nil ? nil : created.id
+        lotteryDefaultTitle = trimmedTitle
 
         var failures: [String] = []
 
@@ -2079,6 +2081,11 @@ final class ComposeStore {
 
     private func createLottery(_ draft: LotteryDraft) async -> String? {
         guard let postID = pendingLotteryPostID else { return nil }
+        // The server requires a title of at most 100 characters; as on the
+        // web, one left empty is the topic's.
+        var draft = draft
+        let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.title = String(String.UnicodeScalarView((title.isEmpty ? lotteryDefaultTitle : title).unicodeScalars.prefix(100)))
 
         do {
             let response = try await client.createLottery(postID: postID, draft: draft)
