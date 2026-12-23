@@ -222,6 +222,12 @@ struct PostComment: Identifiable {
     /// The translation note under the body: translated (and which is
     /// showing), a 翻译 offer, or one in flight. Nil for none.
     var translation: PostTranslation? = nil
+    /// Set on a status row (「置顶了这个主题」) rather than a reply.
+    var actionCode: String? = nil
+    /// The reader manages the node, so a deleted reply's body can be read.
+    var canViewDeleted = false
+    /// When it was deleted, as shown; empty for a reply that wasn't.
+    var deletedTime = ""
     /// Pending reports against this reply, for a manager of the node.
     let reportCount: Int?
     /// Times it was edited since publishing (`version - 1`). Above zero, the

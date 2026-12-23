@@ -59,6 +59,10 @@ struct ReplyComposer: View {
     let isAuthenticated: Bool
     /// A guest tapping the bar: the shared login prompt (`LoginPromptSheet`).
     var onRequestLogin: (() -> Void)? = nil
+    /// Replying isn't open to this reader (the node wants members, say): what
+    /// the folded bar says instead, and what tapping it does.
+    var blockedText: String? = nil
+    var onBlocked: (() -> Void)? = nil
     /// The username being replied to; shows a "回复xxx" header when set.
     var replyingTo: String? = nil
     /// Called when the user dismisses the reply target chip.
@@ -298,7 +302,9 @@ struct ReplyComposer: View {
     /// content stays visible behind it. Tapping still just expands.
     private var collapsedBar: some View {
         Button {
-            if isAuthenticated {
+            if let onBlocked {
+                onBlocked()
+            } else if isAuthenticated {
                 withAnimation(.quicker) { expanded = true }
             } else {
                 onRequestLogin?()
@@ -330,6 +336,10 @@ struct ReplyComposer: View {
         // that is only an emoji shouldn't need the keyboard first.
         .overlay(alignment: .trailing) {
             Button {
+                if let onBlocked {
+                    onBlocked()
+                    return
+                }
                 showsEmojiPanel = true
                 withAnimation(.quicker) { expanded = true }
                 focused = true
@@ -361,6 +371,7 @@ struct ReplyComposer: View {
         if !plainText.isEmpty { return ComposerEmojiCodec.plain(rich) }
         let count = imageAttachments.count + gifAttachments.count + (videoAttachment == nil ? 0 : 1)
         if count > 0 { return AppString("已添加 \(count) 个附件") }
+        if let blockedText { return blockedText }
         return isAuthenticated ? AppString("加入讨论") : AppString("登录后参与讨论")
     }
 

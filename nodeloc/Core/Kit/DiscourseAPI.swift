@@ -1203,6 +1203,19 @@ struct DiscourseClient {
         return (polls, await lotteryCall, await envelopeCall)
     }
 
+    /// The topic's red envelope on its own, after a reply may have claimed one.
+    func redEnvelope(topicID: Int) async throws -> TopicRedEnvelope {
+        let answer: NLRedEnvelopeEnvelope = try await get("api/v1/topics/\(topicID)/red-envelope")
+        return try Self.shaped(DiscourseShape.redEnvelope(answer.redEnvelope))
+    }
+
+    /// The node's reply policy (`members`, `moderators`…) and whether this
+    /// reader has joined it.
+    func nodeReplyPolicy(slug: String) async throws -> (policy: String?, joined: Bool) {
+        let detail: NLNodeDetail = try await get("api/v1/nodes/\(Self.pathEscape(slug))")
+        return (detail.node.replyPolicy, detail.node.joined ?? false)
+    }
+
     private static func replySort(_ sort: String) -> String {
         switch sort {
         case "new", "latest", "newest": return "new"

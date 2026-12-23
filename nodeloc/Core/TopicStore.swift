@@ -270,6 +270,18 @@ final class TopicStore {
     private(set) var pendingUpdateIDs: [Int] = []
     var pendingUpdateCount: Int { pendingUpdateIDs.count }
 
+    /// Whether a signed-in reader may reply here, and what stands in the way.
+    enum ReplyGate: Equatable {
+        case open
+        /// Only the node's members may reply, and this reader isn't one yet.
+        case joinNode(slug: String)
+        /// Nothing the reader can do about it from here; why.
+        case closed(String)
+    }
+    private(set) var replyGate: ReplyGate = .open
+    /// `permissions.reply` as last loaded; nil when the server didn't say.
+    private var canReplyHere: Bool?
+
     /// Live topic events, over the same MessageBus transport chat uses.
     private let bus = MessageBusClient()
     private var liveTopicID: Int?
@@ -386,6 +398,8 @@ final class TopicStore {
             trade = nil
             redEnvelope = nil
             nestedRoots = []
+            replyGate = .open
+            canReplyHere = nil
         }
         // Disk first, so a topic that has been read before draws immediately
         // and the network merely updates it. `isLoading` stays true underneath:
@@ -410,6 +424,7 @@ final class TopicStore {
             TopicSnapshot.save(raw, id: topicID)
             Task.detached(priority: .utility) { TopicSnapshot.prune() }
             loadedID = topicID
+            Task { await resolveReplyGate() }
         } catch {
             // Recorded rather than swallowed. The old comment here said the
             // overlay falls back to the excerpt — true for a row tapped in a
@@ -515,6 +530,7 @@ final class TopicStore {
         isTopicFeatured = topic.featured ?? false
         hasTrade = topic.hasTrade ?? false
         canModerateTopic = topic.details?.canModerate ?? false
+        canReplyHere = topic.details?.canReply
         // `pinned_at`, not `pinned`: the latter is already filtered by this
         // reader's own dismissal, so a moderator who cleared the pin for
         // themselves would be offered 置顶 on a topic that is pinned.
@@ -549,6 +565,54 @@ final class TopicStore {
             firstPostRecord = firstPost
             refreshFirstPost()
         }
+    }
+
+    // MARK: Who may reply
+
+    /// Works out why this reader can't reply, when the server says they can't:
+    /// the topic only carries the yes or no, the node carries its policy.
+    private func resolveReplyGate() async {
+        guard DiscourseAuth.shared.isAuthenticated, canReplyHere == false else {
+            replyGate = .open
+            return
+        }
+        if isTopicClosed {
+            replyGate = .closed(AppString("主题已关闭，不能再回复"))
+            return
+        }
+        let asked = topicID
+        guard let slug = topicNodeSlug,
+              let node = try? await client.nodeReplyPolicy(slug: slug),
+              asked == topicID, canReplyHere == false else { return }
+        replyGate = switch node.policy {
+        case "members" where !node.joined: .joinNode(slug: slug)
+        case "moderators": .closed(AppString("这个节点只有版主可以回复"))
+        case "groups": .closed(AppString("这个节点只有指定的用户组可以回复"))
+        default: .closed(AppString("你暂时不能在这个节点回复"))
+        }
+    }
+
+    /// Joins the topic's node so the reader can reply. Returns whether they
+    /// can now.
+    func joinNodeToReply() async -> Bool {
+        guard case .joinNode = replyGate, let categoryID = topicCategoryID else { return replyGate == .open }
+        do {
+            let joined = try await client.joinNode(categoryID: categoryID).joined ?? true
+            guard joined else { return false }
+            NodeMembership.announce(id: categoryID, joined: true)
+            nodeMembershipChanged(id: categoryID, joined: true)
+            return true
+        } catch {
+            ToastCenter.shared.showError(error)
+            return false
+        }
+    }
+
+    /// The reader joined the node somewhere else (its page, a card).
+    func nodeMembershipChanged(id: Int, joined: Bool) {
+        guard joined, id == topicCategoryID, case .joinNode = replyGate else { return }
+        canReplyHere = true
+        replyGate = .open
     }
 
     // MARK: Translation
@@ -1176,7 +1240,7 @@ final class TopicStore {
                     authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
-                    redEnvelopeClaim: post.redEnvelopeClaim,
+                    redEnvelopeClaim: redEnvelopeClaim(for: post),
                     votes: post.likeCount,
                     postNumber: postNumber,
                     replyToPostNumber: post.replyToPostNumber,
@@ -1214,6 +1278,9 @@ final class TopicStore {
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)
+            result[result.count - 1].actionCode = post.actionCode
+            result[result.count - 1].canViewDeleted = post.canViewDeleted ?? false
+            result[result.count - 1].deletedTime = post.deletedPostPlaceholder == true ? DiscourseFormat.relative(post.deletedAt) : ""
             result[result.count - 1].translation = translation(for: post)
             let nextTrails = trails + [!isLast]
             let last = kids.count - 1
@@ -1309,6 +1376,13 @@ final class TopicStore {
             }
             return created.postNumber
         } catch {
+            // Not a member yet and the page didn't know: the reader is asked
+            // to join, with the draft kept, rather than told it failed.
+            if (error as? DiscourseError)?.serverCode == "members_only", let slug = topicNodeSlug {
+                canReplyHere = false
+                replyGate = .joinNode(slug: slug)
+                return nil
+            }
             ToastCenter.shared.showError(error)
             return nil
         }
@@ -1337,9 +1411,7 @@ final class TopicStore {
         // The count is known without asking, and the red envelope isn't: a reply
         // claims one, so the banner's remaining count moves.
         totalReplyCount += 1
-        if redEnvelope != nil, let topic = try? await client.topic(id: topicID) {
-            redEnvelope = topic.redEnvelope
-        }
+        await refreshRedEnvelope(topicID: topicID)
         // 回复后才能参与: this reply is what the lottery was waiting for, so
         // ask the server again and let the bar go back to 买票.
         if lottery?.replyRequired == true, lottery?.viewerReplied != true {
@@ -1352,6 +1424,19 @@ final class TopicStore {
         // avoid counting this reply twice.
         totalReplyCount -= 1
         await insertFetchedReplies(ids: [id], topicID: topicID)
+    }
+
+    /// Re-reads the envelope. Keeps what is on screen when it can't: the
+    /// banner going away would say the envelope is gone.
+    private func refreshRedEnvelope(topicID: Int) async {
+        guard redEnvelope != nil, let fresh = try? await client.redEnvelope(topicID: topicID) else { return }
+        redEnvelope = fresh
+    }
+
+    /// What this reply won. The reply tree's endpoint doesn't say, so it is
+    /// looked up in the envelope's own list.
+    private func redEnvelopeClaim(for post: TopicPost) -> RedEnvelopeClaim? {
+        post.redEnvelopeClaim ?? redEnvelope?.claims?.first { $0.postId == post.id }
     }
 
     /// Subscribes to the topic's own bus channel, so new replies announce
@@ -1401,6 +1486,17 @@ final class TopicStore {
         // Already on screen — most often this reader's own reply, which
         // `insertPostedReply` has already placed.
         guard !isLoaded(postID: id), !pendingUpdateIDs.contains(id) else { return }
+
+        // The reader's own reply isn't news to them. One being sent from here
+        // is placed by `insertPostedReply`; one written elsewhere (the web,
+        // another device) just goes in.
+        if let author = NodelocAdapterState.shared.post(id)?.author,
+           let me = DiscourseAuth.shared.username,
+           author.caseInsensitiveCompare(me) == .orderedSame {
+            guard !isSubmitting, let topicID else { return }
+            Task { await insertFetchedReplies(ids: [id], topicID: topicID) }
+            return
+        }
         pendingUpdateIDs.append(id)
     }
 
@@ -1415,6 +1511,8 @@ final class TopicStore {
         let ids = pendingUpdateIDs
         // Cleared first: the pill should stop offering work already in flight.
         pendingUpdateIDs = []
+        // Their authors may have claimed from the envelope.
+        await refreshRedEnvelope(topicID: topicID)
         await insertFetchedReplies(ids: ids, topicID: topicID)
     }
 
@@ -1428,11 +1526,13 @@ final class TopicStore {
         // Skips anything already threaded in. The bus can announce this
         // reader's own reply before `insertPostedReply` places it, which left
         // the id in the pill and a second tap on it added the row twice.
-        let posts = response.postStream.posts.filter { ids.contains($0.id) && !isLoaded(postID: $0.id) }
+        var posts = response.postStream.posts.filter { ids.contains($0.id) && !isLoaded(postID: $0.id) }
         pendingUpdateIDs.removeAll { ids.contains($0) }
         guard !posts.isEmpty else { return }
 
         await parseContents(for: posts)
+        // Again: another insertion may have placed one during the parse.
+        posts.removeAll { isLoaded(postID: $0.id) }
 
         // Oldest first, so a reply whose parent is also new finds it already
         // attached rather than landing at the root.
@@ -1668,7 +1768,8 @@ final class TopicStore {
             } else {
                 await replacePost(id: postID, topicID: topicID)
             }
-            ToastCenter.shared.show(rejudges ? AppString("已提交重新判定，通过后会自动恢复显示") : AppString("已保存修改"))
+            // The new text is on screen; only a re-judge needs saying.
+            if rejudges { ToastCenter.shared.show(AppString("已提交重新判定，通过后会自动恢复显示")) }
             return true
         } catch {
             ToastCenter.shared.showError(error)
@@ -1718,7 +1819,6 @@ final class TopicStore {
             remove(postID: id, from: &nestedRoots)
             comments = buildNestedComments(from: nestedRoots)
             totalReplyCount = max(0, totalReplyCount - 1)
-            ToastCenter.shared.show(AppString("已删除"))
             return true
         } catch {
             ToastCenter.shared.showError(error)
@@ -1733,9 +1833,9 @@ final class TopicStore {
         guard let topicID else { return }
         do {
             try await client.recoverPost(id: id)
+            revealedContent[id] = nil
             await replacePost(id: id, topicID: topicID)
             totalReplyCount += 1
-            ToastCenter.shared.show(AppString("已恢复该回复"))
         } catch {
             ToastCenter.shared.showError(error)
         }
@@ -1757,6 +1857,26 @@ final class TopicStore {
         } catch {
             ToastCenter.shared.showError(error)
         }
+    }
+
+    /// Fetches what a deleted reply said, for the node's managers. The reply
+    /// tree never carries it, for anyone; the topic's own endpoint does.
+    /// Returns whether there is something to show.
+    func revealDeleted(postID: Int) async -> Bool {
+        if revealedContent[postID] != nil { return true }
+        guard !revealingPostIDs.contains(postID) else { return false }
+        revealingPostIDs.insert(postID)
+        comments = buildNestedComments(from: nestedRoots)
+        defer {
+            revealingPostIDs.remove(postID)
+            comments = buildNestedComments(from: nestedRoots)
+        }
+        guard let cooked = try? await client.postCooked(id: postID).cooked, !cooked.isEmpty else {
+            ToastCenter.shared.show(AppString("无法读取正文，请稍后重试"))
+            return false
+        }
+        revealedContent[postID] = await PostHTMLParser.parse(cooked)
+        return true
     }
 
     func deleteTopic() async -> Bool {
@@ -1960,7 +2080,6 @@ final class TopicStore {
                 nestedRoots.insert(pinned, at: 0)
             }
             comments = buildNestedComments(from: nestedRoots)
-            ToastCenter.shared.show(pinnedPostIDs.contains(postID) ? AppString("已置顶该回复") : AppString("已取消置顶"))
         } catch {
             ToastCenter.shared.showError(error)
         }
@@ -1989,7 +2108,6 @@ final class TopicStore {
             acceptedAnswerUsername = withdrawing ? nil : reply?.author
             acceptedAnswerBy = withdrawing ? nil : "author"
             comments = buildNestedComments(from: nestedRoots)
-            ToastCenter.shared.show(withdrawing ? AppString("已撤销采纳") : AppString("已采纳为最佳答案"))
         } catch {
             ToastCenter.shared.showError(error)
         }
@@ -2146,7 +2264,7 @@ final class TopicStore {
                     authorName: post.name,
                     time: DiscourseFormat.relative(post.createdAt),
                     content: displayContent(for: post),
-                    redEnvelopeClaim: post.redEnvelopeClaim,
+                    redEnvelopeClaim: redEnvelopeClaim(for: post),
                     votes: post.likeCount,
                     postNumber: postNumber,
                     replyToPostNumber: post.replyToPostNumber,
@@ -2176,6 +2294,9 @@ final class TopicStore {
                 )
             )
             result[result.count - 1].hidden = hiddenState(for: post)
+            result[result.count - 1].actionCode = post.actionCode
+            result[result.count - 1].canViewDeleted = post.canViewDeleted ?? false
+            result[result.count - 1].deletedTime = post.deletedPostPlaceholder == true ? DiscourseFormat.relative(post.deletedAt) : ""
             result[result.count - 1].translation = translation(for: post)
 
             guard !childPosts.isEmpty else { return }

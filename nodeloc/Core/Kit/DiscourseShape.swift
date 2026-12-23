@@ -242,6 +242,16 @@ enum DiscourseShape {
         viewerVote > 0 ? "up" : (viewerVote < 0 ? "down" : "none")
     }
 
+    /// Whoever deleted a reply decides who may bring it back: its author for
+    /// one they deleted themselves, the node's managers for one a manager did.
+    private static func canRecover(_ post: NLPost, yours: Bool, canModerate: Bool) -> Bool {
+        switch post.deletedBy {
+        case "author": yours
+        case "moderator": canModerate
+        default: yours || canModerate
+        }
+    }
+
     static func topicPost(_ post: NLPost, canModerate: Bool, nested: Bool = false, topicID: Int? = nil) -> Object {
         let overrides = state.overrides(for: post.id)
         let upvotes = overrides?.upvotes ?? post.upvotes ?? 0
@@ -276,13 +286,14 @@ enum DiscourseShape {
             // The server's own answer when it sent one (topic pages do).
             "can_edit": post.canEdit ?? (!deleted && (yours || canModerate)),
             "can_delete": post.canDelete ?? (!deleted && (yours || canModerate)),
-            "can_recover": deleted && (yours || canModerate),
+            "can_recover": deleted && canRecover(post, yours: yours, canModerate: canModerate),
             "can_view_edit_history": (post.version ?? 1) > 1,
             "yours": yours,
             "bookmarked": overrides?.bookmarked ?? post.viewerBookmarked ?? false,
         ]
         if deleted {
-            object["deleted_at"] = time(post.editedAt ?? post.createdAt)
+            object["deleted_at"] = time(post.deletedAt ?? post.editedAt ?? post.createdAt)
+            object["can_view_deleted"] = canModerate
             object["deleted_post_placeholder"] = true
             // Who removed it, and why, so the placeholder reads like the web's
             // ("deleted by the author" / "deleted by a moderator · reason").
@@ -292,6 +303,8 @@ enum DiscourseShape {
         if post.authorBlocked == true {
             object["ignored_post_placeholder"] = true
         }
+        // 「某某置顶了主题」 and the like: a status row, not a reply.
+        if post.kind == "action" { object["action_code"] = post.actionCode ?? "" }
         // Hidden: everyone sees the placeholder; the author and managers get
         // the content and why (`hidden_reason`, `hidden_note`), and the
         // author whether an edit re-judges it.
@@ -374,11 +387,7 @@ enum DiscourseShape {
             }
             if let redEnvelope, post.postNumber > 1,
                let claim = redEnvelope.claims?.first(where: { $0.postId == post.id }) {
-                object["red_envelope_claim"] = [
-                    "post_id": post.id,
-                    "points_received": value(claim.points),
-                    "created_at": time(claim.createdAt),
-                ] as Object
+                object["red_envelope_claim"] = redEnvelopeClaim(claim)
             }
             posts.append(object)
         }
@@ -412,6 +421,7 @@ enum DiscourseShape {
                 "can_edit": first?.canEdit ?? (isAuthor || canModerate),
                 "can_delete": first?.canDelete ?? (isAuthor || canModerate),
                 "can_moderate": canModerate,
+                "can_reply": value(detail.permissions?.reply),
                 "can_close_topic": canModerate,
                 "can_pin_unpin_topic": canModerate,
                 "can_banner_topic": false,
@@ -616,9 +626,20 @@ enum DiscourseShape {
             "claimed_count": claimed,
             "remaining_points": value(envelope.remainingPoints),
             "available_count": max(total - claimed, 0),
-            "exhausted": envelope.ended ?? (claimed >= total),
+            // `ended` is expiry or settlement; an envelope emptied before that
+            // still says false.
+            "exhausted": (envelope.ended ?? false) || claimed >= total,
             "claim_percentage": total > 0 ? Double(claimed) / Double(total) * 100 : 0,
             "created_at": time(envelope.createdAt),
+            "claims": (envelope.claims ?? []).map(redEnvelopeClaim),
+        ]
+    }
+
+    static func redEnvelopeClaim(_ claim: NLRedEnvelope.Claim) -> Object {
+        [
+            "post_id": value(claim.postId),
+            "points_received": value(claim.points),
+            "created_at": time(claim.createdAt),
         ]
     }
 

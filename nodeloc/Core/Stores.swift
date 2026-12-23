@@ -2828,7 +2828,7 @@ private enum ChatMessageMapper {
             id: message.id,
             authorName: authorName,
             username: username,
-            text: content.text.isEmpty && content.media.isEmpty ? AppString("消息已删除") : content.text,
+            text: content.text.isEmpty && content.media.isEmpty && content.videos.isEmpty ? AppString("消息已删除") : content.text,
             time: DiscourseFormat.relative(message.createdAt),
             avatarLetter: String(authorName.prefix(1)).uppercased(),
             variant: fallbackVariant % 2,
@@ -2975,7 +2975,12 @@ private enum ChatCookedContentParser {
         }
 
         appendTextFragments(String(source[cursor...]), to: &fragments, nextID: &nextID)
-        return fragments
+        // The paragraph around an image leaves only line breaks behind once
+        // the image is taken out, and those drew an empty bubble above it.
+        let isBreak = { (fragment: ChatContentFragment) in fragment.kind == .lineBreak }
+        guard let first = fragments.firstIndex(where: { !isBreak($0) }),
+              let last = fragments.lastIndex(where: { !isBreak($0) }) else { return [] }
+        return Array(fragments[first...last])
     }
 
     private static func readableText(from source: String?) -> String {
@@ -4825,7 +4830,8 @@ final class ChatConversationStore {
                 // and the text is exactly what was typed. Emoji shortcodes
                 // resolve when the server's own copy replaces it, which is
                 // the same moment the sending mark disappears.
-                content: [ChatContentFragment(id: "pending-\(item.localID)", kind: .text(item.body))],
+                // Nothing for a picture sent alone, or it draws an empty bubble.
+                content: item.body.isEmpty ? [] : [ChatContentFragment(id: "pending-\(item.localID)", kind: .text(item.body))],
                 delivery: item.hasFailed ? .failed : .sending,
                 outboxID: item.localID
             )

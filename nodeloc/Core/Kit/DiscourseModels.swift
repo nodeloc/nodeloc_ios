@@ -734,6 +734,9 @@ struct TopicPost: Decodable, Identifiable {
     /// discourse-red-envelope: what *this* reply won. Only serialized for
     /// `post_number > 1`, because replying is what claims the envelope.
     let redEnvelopeClaim: RedEnvelopeClaim?
+    /// Set on a status row (「置顶了这个主题」, closed, featured…) rather than a
+    /// reply: what happened. Such a row usually has no body of its own.
+    let actionCode: String?
     /// discourse-vote. A vote is now a *reaction*, so the server reports the
     /// direction rather than the app inferring it: an upvote still creates a
     /// core like, but a downvote is a reaction excluded from likes and leaves
@@ -798,6 +801,8 @@ struct TopicPost: Decodable, Identifiable {
     /// gave if they wrote one. The placeholder reads from these.
     let deletedByKind: String?
     let deleteReason: String?
+    /// This reader manages the node, so the deleted body can be fetched.
+    let canViewDeleted: Bool?
     /// Pending reports against this post and its review item. Managers only.
     let reportCount: Int?
     let reviewItemId: Int?
@@ -1070,6 +1075,9 @@ struct TopicRedEnvelope: Decodable, Equatable {
     let exhausted: Bool?
     let claimPercentage: Double?
     let createdAt: String?
+    /// Who got what, each tied to the reply that claimed it. The reply tree
+    /// comes from an endpoint that doesn't say, so its rows read it here.
+    let claims: [RedEnvelopeClaim]?
 }
 
 /// What one reply received.
@@ -1202,6 +1210,8 @@ struct TopicDetails: Decodable {
     let canDelete: Bool?
     let canRecover: Bool?
     let canModerate: Bool?
+    /// Whether this reader may reply here (`permissions.reply`).
+    let canReply: Bool?
     let canCloseTopic: Bool?
     /// Category pin/unpin. Aliased server-side to
     /// `can_perform_action_available_to_group_moderators?`, so a node moderator

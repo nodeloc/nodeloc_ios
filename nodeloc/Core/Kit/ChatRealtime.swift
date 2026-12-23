@@ -433,7 +433,8 @@ final class MessageBusClient {
             URLQueryItem(name: "after", value: String(known)), URLQueryItem(name: "limit", value: "50"),
         ]), let page = try? NodelocJSON.decode(NLTopicDetail.self, from: detail) else { return }
         NodelocAdapterState.shared.store(posts: page.posts, topicID: topicID)
-        for post in page.posts where post.postNumber > known {
+        // Status rows (「置顶了这个主题」) aren't replies to announce.
+        for post in page.posts where post.postNumber > known && post.kind != "action" {
             let payload = try? JSONSerialization.data(withJSONObject: ["type": "created", "id": post.id])
             handler?(MessageBusEvent(channel: "/topic/\(topicID)", payload: payload))
         }
