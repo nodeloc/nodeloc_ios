@@ -1854,6 +1854,11 @@ final class ComposeStore {
     /// can retry instead of silently dropping it.
     var pendingRedEnvelopeTopicID: Int?
     var pendingLotteryPostID: Int?
+    var pendingTradePostID: Int?
+    /// Whether the reader may publish a trade (`trades.create`); nil until known.
+    private(set) var canCreateTrade: Bool?
+    /// What a completed sale costs this seller, in percent.
+    private(set) var tradeFeePercent: Int?
     /// The published topic's title, which a lottery without one of its own
     /// goes by. Kept for a retry.
     private var lotteryDefaultTitle = ""
@@ -1933,6 +1938,16 @@ final class ComposeStore {
         return option.reason == .joined ? tiers : tiers + 1
     }
 
+    /// Who may trade, and the fee their tier pays. Asked again when the answer
+    /// never came.
+    func loadTradeRules() async {
+        guard DiscourseAuth.shared.isAuthenticated else { return }
+        async let permissionsCall = canCreateTrade == nil ? (try? await client.myPermissions()) : nil
+        async let feesCall = tradeFeePercent == nil ? (try? await client.tierFees()) : nil
+        if let mine = await permissionsCall { canCreateTrade = mine.permissions.contains("trades.create") }
+        if let fees = await feesCall { tradeFeePercent = fees.myTradeFeePercent }
+    }
+
     /// Reads plugin limits from the site so the composer enforces the same rules
     /// the server will. Missing keys keep the plugin defaults.
     private func applyCapabilities(site: SiteResponse?, currentUser: CurrentUser?) {
@@ -1968,7 +1983,7 @@ final class ComposeStore {
     }
 
     /// Result of posting. `.postedWithFollowUpFailure` means the topic is live
-    /// but a follow-up record (red envelope / lottery) failed — the post is
+    /// but a follow-up record (red envelope / lottery / trade) failed — the post is
     /// never rolled back, so the composer offers a retry rather than pretending
     /// everything worked.
     enum SubmitOutcome: Equatable {
@@ -1983,6 +1998,7 @@ final class ComposeStore {
         node: SidebarNodeSummary?,
         redEnvelope: RedEnvelopeDraft?,
         lottery: LotteryDraft?,
+        trade: TradeDraft? = nil,
         tags: [String] = []
     ) async -> SubmitOutcome {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2024,10 +2040,12 @@ final class ComposeStore {
         }
 
         // The topic exists from here on; nothing below may report `.failed`.
-        // Both records attach to what was just created — the envelope by topic
-        // id, the lottery by *post* id — and each can fail independently.
+        // The records attach to what was just created — the envelope by topic
+        // id, the lottery and trade by *post* id — and each can fail
+        // independently.
         pendingRedEnvelopeTopicID = redEnvelope == nil ? nil : created.topicId
         pendingLotteryPostID = lottery == nil ? nil : created.id
+        pendingTradePostID = trade == nil ? nil : created.id
         lotteryDefaultTitle = trimmedTitle
 
         var failures: [String] = []
@@ -2044,6 +2062,14 @@ final class ComposeStore {
             if created.id == nil {
                 failures.append(AppString("没有拿到帖子 ID，抽奖未创建。"))
             } else if let failure = await createLottery(lottery) {
+                failures.append(failure)
+            }
+        }
+
+        if let trade {
+            if created.id == nil {
+                failures.append(AppString("没有拿到帖子 ID，交易未创建。"))
+            } else if let failure = await createTrade(trade) {
                 failures.append(failure)
             }
         }
@@ -2100,8 +2126,22 @@ final class ComposeStore {
         }
     }
 
+    private func createTrade(_ draft: TradeDraft) async -> String? {
+        guard let postID = pendingTradePostID else { return nil }
+        do {
+            try await client.createTrade(postID: postID, draft: draft)
+        } catch let error as DiscourseError where error.serverCode == "trade_exists" {
+            // The topic is new, so the one it has is ours: an earlier try got
+            // through and only its answer was lost.
+        } catch {
+            return AppString("交易创建失败：\(error.localizedDescription)")
+        }
+        pendingTradePostID = nil
+        return nil
+    }
+
     /// Re-runs whichever follow-ups are still outstanding on the published post.
-    func retryFollowUps(redEnvelope: RedEnvelopeDraft?, lottery: LotteryDraft?) async -> Bool {
+    func retryFollowUps(redEnvelope: RedEnvelopeDraft?, lottery: LotteryDraft?, trade: TradeDraft?) async -> Bool {
         var failures: [String] = []
         if let redEnvelope, pendingRedEnvelopeTopicID != nil,
            let failure = await createRedEnvelope(redEnvelope) {
@@ -2109,6 +2149,10 @@ final class ComposeStore {
         }
         if let lottery, pendingLotteryPostID != nil,
            let failure = await createLottery(lottery) {
+            failures.append(failure)
+        }
+        if let trade, pendingTradePostID != nil,
+           let failure = await createTrade(trade) {
             failures.append(failure)
         }
         guard failures.isEmpty else {

@@ -52,7 +52,7 @@ private struct CountChip: View {
     }
 }
 
-private struct SearchBox: View {
+struct SearchBox: View {
     let prompt: String
     @Binding var text: String
 
@@ -763,8 +763,12 @@ nonisolated struct NLTradeOrders: Decodable, Sendable {
         let seller: String?
         let quantity: Int?
         let unitPriceCents: Int?
+        /// The goods.
         let amountCents: Int?
         let feePercent: Int?
+        /// The fee the buyer pays on top, and the goods and it together.
+        let buyerFeeCents: Int?
+        let totalCents: Int?
         let status: String
         let todo: Bool?
         let createdAt: String?
@@ -964,7 +968,12 @@ struct TradesPage: View {
                         Spacer()
                         VStack(alignment: .leading, spacing: 2) {
                             Text(AppString("订单金额")).font(Theme.body(12)).foregroundStyle(Theme.textMuted)
-                            Text(TradeCard.yuan(order.amountCents ?? 0)).font(Theme.body(15, weight: .bold))
+                            if order.role == "buyer", let fee = order.buyerFeeCents, fee > 0 {
+                                Text(TradeCard.yuan(order.totalCents ?? (order.amountCents ?? 0) + fee)).font(Theme.body(15, weight: .bold))
+                                Text(AppString("含手续费 \(TradeCard.yuan(fee))")).font(Theme.body(12)).foregroundStyle(Theme.textMuted)
+                            } else {
+                                Text(TradeCard.yuan(order.amountCents ?? 0)).font(Theme.body(15, weight: .bold))
+                            }
                         }
                     }
                 }

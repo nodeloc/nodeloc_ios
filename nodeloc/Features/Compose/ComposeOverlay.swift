@@ -215,6 +215,8 @@ struct ComposeOverlay: View {
     @State private var lottery: LotteryDraft?
     @State private var lotteryDraft = LotteryDraft()
     @State private var showsLotterySheet = false
+    @State private var trade: TradeDraft?
+    @State private var showsTradeSheet = false
     /// Set when the topic posted but a follow-up record didn't.
     @State private var followUpRetryMessage: String?
     @FocusState private var focusedField: ComposeFocusField?
@@ -299,6 +301,13 @@ struct ComposeOverlay: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .task { await store.loadCommunities() }
+        .task {
+            // 交易广场's 发布交易 lands on the form itself.
+            let startsTrade = app.composeStartsTrade
+            app.composeStartsTrade = false
+            await store.loadTradeRules()
+            if startsTrade { openTradeSheet() }
+        }
         .onAppear {
             focusedField = .title
             // Opened from a node page, so that node starts selected. Consumed
@@ -419,6 +428,17 @@ struct ComposeOverlay: View {
                 isAttached: lottery != nil
             ) { confirmed in
                 lottery = confirmed
+            }
+        }
+        .sheet(isPresented: $showsTradeSheet) {
+            TradeSheet(
+                initial: trade ?? TradeDraft(),
+                feePercent: store.tradeFeePercent,
+                mode: .compose(attached: trade != nil),
+                onRemove: { trade = nil }
+            ) { confirmed in
+                trade = confirmed
+                return nil
             }
         }
         .alert(pendingLinkKind?.title ?? AppString("添加链接"), isPresented: isLinkPromptPresented) {
@@ -694,13 +714,21 @@ struct ComposeOverlay: View {
                     )
                 }
 
+                if let trade {
+                    TradeChip(
+                        draft: trade,
+                        onTap: { showsTradeSheet = true },
+                        onRemove: { self.trade = nil }
+                    )
+                }
+
                 if isSourceMode {
                     sourceModeNotice
                 }
 
                 ZStack(alignment: .topLeading) {
                     if bodyText.characters.isEmpty {
-                        Text("正文文本（可选）")
+                        Text(trade == nil ? AppString("正文文本（可选）") : AppString("描述一下成色、来源和交付细节"))
                             .font(Theme.body(16))
                             .foregroundStyle(Theme.textMuted)
                             .padding(.top, 8)
@@ -908,6 +936,7 @@ struct ComposeOverlay: View {
                 toolbarVideoPicker
                 toolbarLotteryButton
                 toolbarRedEnvelopeButton
+                toolbarTradeButton
                 toolbarPollButton
                 toolbarEmojiButton
 
@@ -966,7 +995,7 @@ struct ComposeOverlay: View {
     private var toolbarPollButton: some View {
         toolbarIcon(
             "LucideVote",
-            disabled: !store.canCreatePoll,
+            disabled: !store.canCreatePoll || trade != nil,
             isActive: poll != nil
         ) {
             if poll == nil {
@@ -980,10 +1009,37 @@ struct ComposeOverlay: View {
     private var toolbarRedEnvelopeButton: some View {
         toolbarIcon(
             "LucideHandCoins",
-            disabled: !store.isRedEnvelopeEnabled,
+            disabled: !store.isRedEnvelopeEnabled || trade != nil,
             isActive: redEnvelope != nil
         ) {
             showsRedEnvelopeSheet = true
+        }
+    }
+
+    /// One trade per topic, on its first post, and as on the web never together
+    /// with a lottery, a red envelope or a poll. An edit can't add one here;
+    /// the trade's own card changes it.
+    private var toolbarTradeButton: some View {
+        toolbarIcon(
+            "LucideArrowLeftRight",
+            disabled: editTarget != nil || store.canCreateTrade == false || lottery != nil || redEnvelope != nil || poll != nil,
+            isActive: trade != nil
+        ) {
+            Task {
+                await store.loadTradeRules()
+                openTradeSheet()
+            }
+        }
+        .accessibilityLabel(AppString("交易"))
+    }
+
+    /// Only for those who may trade: found out after posting, it would leave a
+    /// topic without its trade.
+    private func openTradeSheet() {
+        switch store.canCreateTrade {
+        case true: showsTradeSheet = true
+        case false: ToastCenter.shared.show(AppString("段位还不够，暂时不能发布交易"))
+        default: ToastCenter.shared.show(AppString("没能确认你能不能发布交易，请稍后再试"))
         }
     }
 
@@ -992,7 +1048,7 @@ struct ComposeOverlay: View {
     private var toolbarLotteryButton: some View {
         toolbarIcon(
             "LucideGift",
-            disabled: !store.isLotteryEnabled,
+            disabled: !store.isLotteryEnabled || trade != nil,
             isActive: lottery != nil
         ) {
             showsLotterySheet = true
@@ -1851,6 +1907,7 @@ struct ComposeOverlay: View {
                 node: selectedCommunity,
                 redEnvelope: redEnvelope,
                 lottery: lottery,
+                trade: trade,
                 tags: selectedTags
             )
             switch outcome {
@@ -1905,7 +1962,7 @@ struct ComposeOverlay: View {
     private func retryFollowUps() {
         followUpRetryMessage = nil
         Task {
-            if await store.retryFollowUps(redEnvelope: redEnvelope, lottery: lottery) {
+            if await store.retryFollowUps(redEnvelope: redEnvelope, lottery: lottery, trade: trade) {
                 dismiss()
             } else {
                 followUpRetryMessage = store.errorText ?? AppString("仍然创建失败。")

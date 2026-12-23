@@ -5,7 +5,7 @@
 //  The drawer (App-iOS-Sidebar, -Sidebar2): structured like Reddit's, with our
 //  own content, icons and colours, in a floating glass panel.
 //
-//  Order: the account, then 首页 / 财富榜 (热门 is the home page's own tab; 创建节点 is the + on 我的节点 and 节点广场), 小游戏和应用,
+//  Order: the account, then 首页 / 交易广场 / 财富榜 (热门 is the home page's own tab; 创建节点 is the + on 我的节点 and 节点广场), 小游戏和应用,
 //  最近访问, 收藏的节点, 我管理的节点 (审核队列 and 管理台 live here),
 //  我加入的节点, 我的, 关于. A divider between sections; every titled section
 //  but 最近访问 folds, and remembers it on the device. Nodes carry a favourite
@@ -488,6 +488,9 @@ struct SidebarOverlay: View {
                     if isPinned { app.closeColumnPages() }
                     app.tab = .home
                 }
+            }
+            navRow(AppString("交易广场"), icon: "storefront") {
+                perform { app.pushPage(.market(MarketFilter())) }
             }
             navRow(AppString("财富榜"), icon: "trophy") {
                 perform { app.pushPage(.leaderboard) }

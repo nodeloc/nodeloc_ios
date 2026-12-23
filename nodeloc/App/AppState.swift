@@ -758,6 +758,9 @@ final class AppState {
     /// A password-reset link opened the app: the set-new-password page.
     var resetPasswordToken: ResetPasswordToken?
     var composePreselectedNode: SidebarNodeSummary?
+    /// The composer opens on its 交易 form (交易广场's 发布交易). Cleared by the
+    /// composer once read.
+    var composeStartsTrade = false
     /// The 草稿箱 draft the composer is continuing (`new_topic:…`).
     var composeDraftKey: String?
     /// A continued draft's tags, read by the composer once.
@@ -1361,6 +1364,8 @@ struct RoutedPage: Identifiable, Hashable {
         case reputation
         /// 升级进度 — tier card, tasks and what each tier can do.
         case upgrade
+        /// 交易广场 (`/market`), narrowed the way its link was.
+        case market(MarketFilter)
         /// 财富排行榜 (`/rank`).
         case leaderboard
         /// 能量明细, the reader's own ledger (`/points`).
