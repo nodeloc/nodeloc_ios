@@ -19,6 +19,7 @@ nonisolated enum AppLanguage: String, Sendable {
 
     static var resolved: AppLanguage { .simplifiedChinese }
     var acceptLanguageHeader: String { "zh-CN,zh;q=0.9" }
+    var locale: Locale { Locale(identifier: rawValue) }
     static var accountChoice: String?
 }
 

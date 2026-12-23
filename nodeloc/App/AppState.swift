@@ -1389,6 +1389,8 @@ struct RoutedPage: Identifiable, Hashable {
         case saved
         case myNodes
         case trades
+        /// One order of 我的交易 (`/trades?order=N`).
+        case tradeOrder(id: Int)
         case onboardingGuide
         /// A node's management hub.
         case nodeAdmin(slug: String, name: String)

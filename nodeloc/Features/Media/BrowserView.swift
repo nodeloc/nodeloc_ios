@@ -46,8 +46,10 @@ enum LinkRouter {
         case leaderboard, energy, invites
         /// `/market[?…]` — 交易广场 with the link's filters.
         case market(MarketFilter)
-        /// `/trades` — 我的交易. One order (`?order=N`) has no native page.
+        /// `/trades` — 我的交易, and one order of it (`?order=N`), where order
+        /// notifications point. The balance (`?tab=wallet`) is web only.
         case trades
+        case tradeOrder(id: Int)
         /// `/review[?item=N]` (the site queue, as `/admin/review`) and
         /// `/n/<slug>/manage#review[?item=N]` (a node's queue): where
         /// moderation notifications point.
@@ -189,7 +191,9 @@ enum LinkRouter {
                 let encoded = parts?.percentEncodedQuery
                 parts?.percentEncodedQuery = encoded?.replacingOccurrences(of: "+", with: "%20")
                 return .market(MarketFilter(queryItems: parts?.queryItems ?? []))
-            case "trades" where !query.contains(where: { $0.name == "order" }): return .trades
+            case "trades" where !query.contains(where: { $0.name == "tab" && $0.value == "wallet" }) && url.fragment != "wallet":
+                if let id = query.first(where: { $0.name == "order" })?.value.flatMap(Int.init), id > 0 { return .tradeOrder(id: id) }
+                return .trades
             case "rank": return .leaderboard
             case "points": return .energy
             case "invites": return .invites
@@ -284,7 +288,7 @@ extension LinkRouter {
     /// with nothing on it they may open beside the pinned sidebar instead.
     static func opensOnPageStack(_ destination: Destination, stackIsUp: Bool) -> Bool {
         switch destination {
-        case .topic, .tag, .app, .groupInbox, .reviewQueue, .accountStatus, .leaderboard, .energy, .invites, .market, .trades:
+        case .topic, .tag, .app, .groupInbox, .reviewQueue, .accountStatus, .leaderboard, .energy, .invites, .market, .trades, .tradeOrder:
             return true
         case .profile, .customFeed:
             return stackIsUp
@@ -335,6 +339,8 @@ extension LinkRouter {
             app.pushPage(.market(filter))
         case .trades:
             app.pushPage(.trades)
+        case .tradeOrder(let id):
+            app.pushPage(.tradeOrder(id: id))
         case .leaderboard:
             app.pushPage(.leaderboard)
         case .energy:
