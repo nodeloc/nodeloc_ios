@@ -381,7 +381,7 @@ final class MessageBusClient {
               let chat = try? NodelocJSON.decode(NLStreamChatEvent.self, from: data)
         else { return }
         for channel in Self.channels(for: chat, among: channels) {
-            handler?(MessageBusEvent(channel: channel, payload: nil))
+            handler?(MessageBusEvent(channel: channel, payload: data))
         }
     }
 

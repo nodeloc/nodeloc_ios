@@ -2183,6 +2183,9 @@ struct ChatMessageReaction: Decodable, Identifiable {
 
 struct ChatMessage: Decodable, Identifiable {
     let id: Int
+    /// Something that happened to the conversation (someone joined, the group
+    /// was renamed) rather than something said.
+    let isEvent: Bool?
     let message: String?
     let cooked: String?
     let excerpt: String?
@@ -2327,9 +2330,18 @@ struct ChatChannel: Decodable, Identifiable {
     let currentUserMembership: ChatMembership?
     /// Set when this is a node's group chat (节点群).
     let node: NodeRoom?
+    /// Set when this is a group chat (群聊).
+    let groupChat: GroupChat?
 
     var isDirectMessage: Bool {
         chatableType == "DirectMessage" || chatable?.users?.isEmpty == false
+    }
+
+    /// A group chat's own side: who runs it and how many are in it.
+    struct GroupChat: Decodable, Hashable {
+        let owner: String?
+        let ownerMe: Bool?
+        let memberCount: Int?
     }
 
     /// The node side of a node's group chat: who the reader is in the node,

@@ -1561,6 +1561,16 @@ final class ToastCenter {
         }
         show(message ?? AppString("操作失败，请稍后重试"))
     }
+
+    /// The same for a group chat's form: the server explains a bad name or
+    /// too many people per field, under a general message.
+    func showGroupError(_ error: Error) {
+        if (error as? DiscourseError)?.statusCode != nil, let reason = ServerFieldErrors.last().values.first {
+            show(reason)
+        } else {
+            showError(error)
+        }
+    }
 }
 
 /// The alert for an action a penalty blocked: the server's sentence (it

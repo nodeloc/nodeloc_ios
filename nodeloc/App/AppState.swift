@@ -358,8 +358,8 @@ struct UserProfileTarget: Identifiable, Hashable {
 
 struct Chat: Identifiable, Hashable {
     let id: Int
-    let name: String
-    let letter: String
+    var name: String
+    var letter: String
     let variant: Int
     let lastMsg: String
     let time: String
@@ -370,6 +370,10 @@ struct Chat: Identifiable, Hashable {
     var threadUnreadCount: Int = 0
     /// Set when the row is a node's group chat (节点群).
     var node: ChatNodeInfo? = nil
+    /// A group chat (群聊), which has a name of its own and no picture.
+    var isGroup = false
+    /// One other person, rather than a group, a channel or a node's chat.
+    var isDirect = false
 }
 
 /// The node side of a chat row that is a node's group chat: enough to draw
@@ -526,6 +530,9 @@ struct ChatConversationMessage: Identifiable, Hashable {
     /// per message, so authorship is the client-side rule and the server is the
     /// real gate — a refusal surfaces as an error.
     var canModify: Bool { isMine }
+    /// Something that happened (someone joined, the group was renamed), drawn
+    /// as a line of its own rather than as words from its author.
+    var isEvent = false
     var content: [ChatContentFragment] = []
     var media: [PostMedia] = []
     /// Video uploads. Separate from `media`, which is images: the two need

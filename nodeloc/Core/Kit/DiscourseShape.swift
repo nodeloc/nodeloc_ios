@@ -795,15 +795,28 @@ enum DiscourseShape {
         ]
     }
 
-    static func lastMessage(excerpt: String?, kind: String?, sender: String?, at: String?) -> Object {
+    /// `showsSender` puts who said it in front, for a group chat's row.
+    static func lastMessage(
+        excerpt: String?,
+        kind: String?,
+        event: NLChatEvent? = nil,
+        sender: String?,
+        at: String?,
+        showsSender: Bool = false
+    ) -> Object {
         var text = excerpt ?? ""
         switch kind {
         case "image": text = AppString("[图片]")
         case "video": text = AppString("[视频]")
         case "sticker": text = AppString("[表情]")
         case "deleted": text = AppString("[消息已删除]")
-        case "event": text = text.isEmpty ? AppString("[系统消息]") : text
+        case "event":
+            if let event { text = eventText(event, actor: sender ?? "") }
+            if text.isEmpty { text = AppString("[系统消息]") }
         default: break
+        }
+        if showsSender, kind != "event", !text.isEmpty, let sender, !sender.isEmpty {
+            text = isMe(sender) ? AppString("我：\(text)") : AppString("\(sender)：\(text)")
         }
         var object: Object = ["message": text, "excerpt": text, "cooked": text, "created_at": time(at)]
         if let sender, !sender.isEmpty { object["user"] = chatUser(sender) }
@@ -819,7 +832,7 @@ enum DiscourseShape {
             "description": value(channel.description),
             "chatable_type": "Category",
             "chatable": ["id": channel.id, "name": channel.name, "slug": value(channel.slug)] as Object,
-            "last_message": lastMessage(excerpt: channel.excerpt, kind: channel.lastKind, sender: channel.lastSender, at: channel.lastMessageAt),
+            "last_message": lastMessage(excerpt: channel.excerpt, kind: channel.lastKind, event: channel.lastEvent, sender: channel.lastSender, at: channel.lastMessageAt),
             "current_user_membership": [
                 "unread_count": channel.unreadCount ?? 0,
                 "following": channel.joined ?? false,
@@ -842,7 +855,15 @@ enum DiscourseShape {
                 "group": true,
                 "users": members.map { chatUser($0) },
             ] as Object,
-            "last_message": lastMessage(excerpt: group.excerpt, kind: group.lastKind, sender: group.lastSender, at: group.lastMessageAt),
+            "group_chat": [
+                "owner": value(group.owner),
+                "owner_me": group.ownerMe ?? false,
+                "member_count": value(group.memberCount),
+            ] as Object,
+            "last_message": lastMessage(
+                excerpt: group.excerpt, kind: group.lastKind, event: group.lastEvent,
+                sender: group.lastSender, at: group.lastMessageAt, showsSender: true
+            ),
             "current_user_membership": [
                 "unread_count": group.unreadCount ?? 0,
                 "following": true,
@@ -922,7 +943,7 @@ enum DiscourseShape {
         // has none in the list either.
         if room.lastMessageAt != nil || room.excerpt?.isEmpty == false || room.lastKind != nil {
             object["last_message"] = lastMessage(
-                excerpt: room.excerpt, kind: room.lastKind, sender: room.lastSender, at: room.lastMessageAt
+                excerpt: room.excerpt, kind: room.lastKind, event: room.lastEvent, sender: room.lastSender, at: room.lastMessageAt
             )
         }
         return object
@@ -971,6 +992,7 @@ enum DiscourseShape {
             "available_flags": [Any](),
             "reactions": [Any](),
         ]
+        if message.event != nil { object["is_event"] = true }
         if deleted { object["deleted_at"] = time(message.createdAt) }
         if let reply = message.reply {
             var quoted: Object = ["id": reply.id, "excerpt": value(reply.excerpt), "message": value(reply.excerpt), "cooked": value(reply.excerpt)]
@@ -982,10 +1004,18 @@ enum DiscourseShape {
         return object
     }
 
-    static func eventText(_ event: NLChatEvent, actor: String) -> String {
-        let names = (event.users ?? []).map(\.username).joined(separator: "、")
+    private static func isMe(_ username: String) -> Bool {
+        state.me?.username.lowercased() == username.lowercased()
+    }
+
+    static func eventText(_ event: NLChatEvent, actor sender: String) -> String {
+        let actor = isMe(sender) ? AppString("你") : sender
+        let names = (event.users ?? [])
+            .map { $0.me == true || isMe($0.username) ? AppString("你") : $0.username }
+            .joined(separator: "、")
         switch event.type {
-        case "group_created": return AppString("\(actor) 创建了群聊")
+        case "group_created":
+            return names.isEmpty ? AppString("\(actor) 创建了群聊") : AppString("\(actor) 创建了群聊，邀请了 \(names)")
         case "member_added": return AppString("\(actor) 邀请 \(names) 加入了群聊")
         case "member_removed": return AppString("\(actor) 将 \(names) 移出了群聊")
         case "member_left": return AppString("\(actor) 退出了群聊")

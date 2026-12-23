@@ -51,6 +51,28 @@ private enum NotificationFilter: CaseIterable {
     }
 }
 
+/// The chips over 聊天: everything, people, or anything with several people
+/// in it — group chats, channels and node chats.
+private enum ChatKindFilter: CaseIterable {
+    case all, direct, group
+
+    var title: String {
+        switch self {
+        case .all: return AppString("全部")
+        case .direct: return AppString("私聊")
+        case .group: return AppString("群聊")
+        }
+    }
+
+    func includes(_ chat: Chat) -> Bool {
+        switch self {
+        case .all: return true
+        case .direct: return chat.isDirect
+        case .group: return !chat.isDirect
+        }
+    }
+}
+
 private enum ChatInboxFilter: CaseIterable {
     case messages
     case threads
@@ -125,6 +147,9 @@ struct ChatView: View {
     @State private var store = MessageCenterStore.shared
     @State private var selection: MessagePane = .chat
     @State private var chatFilter: ChatInboxFilter = .messages
+    @State private var chatKindFilter: ChatKindFilter = .all
+    /// What the group being started will be called; empty is fine.
+    @State private var newGroupName = ""
     @State private var notificationFilter: NotificationFilter = .all
     /// What waits in the review queue; nil for a reader who moderates nothing.
     @State private var pendingReview: Int?
@@ -238,12 +263,17 @@ struct ChatView: View {
         .onChange(of: app.chatRequestedNodeSlug) { _, _ in
             Task { await openRequestedNodeChatIfNeeded() }
         }
-        .sheet(isPresented: $isShowingNewChat) {
+        .sheet(isPresented: $isShowingNewChat, onDismiss: { newGroupName = "" }) {
             ChatUserPickerSheet(
                 title: AppString("发起聊天"),
-                confirmLabel: AppString("开始")
+                confirmLabel: AppString("开始"),
+                groupName: $newGroupName,
+                maxSelection: ChatConversationStore.maxGroupMembers - 1
             ) { usernames in
-                guard let chat = await store.createDirectMessage(with: usernames) else {
+                guard let chat = await store.createDirectMessage(
+                    with: usernames,
+                    name: newGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
+                ) else {
                     return false
                 }
                 selection = .chat
@@ -661,16 +691,32 @@ struct ChatView: View {
         .buttonStyle(.pressable)
     }
 
+    private var chatKindBar: some View {
+        HStack(spacing: 8) {
+            ForEach(ChatKindFilter.allCases, id: \.self) { filter in
+                pmFilterChip(title: filter.title, isSelected: chatKindFilter == filter) {
+                    chatKindFilter = filter
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.bottom, 8)
+    }
+
     private var chatList: some View {
-        Group {
-            ForEach(store.chats) { chat in
+        let chats = store.chats.filter(chatKindFilter.includes)
+        return Group {
+            if !store.chats.isEmpty { chatKindBar }
+
+            ForEach(chats) { chat in
                 NavigationLink(value: ChatRoute.channel(chat)) {
                     MessageChatRow(chat: chat)
                 }
                 .buttonStyle(.pressable)
             }
 
-            if !store.isLoading && store.chats.isEmpty {
+            if !store.isLoading && chats.isEmpty {
                 emptyState(title: AppString("暂无聊天"), icon: "bubble.left.and.bubble.right")
             }
         }
@@ -1117,9 +1163,10 @@ private struct MessageChatRow: View {
     }
 }
 
-/// A chat's picture: a person's or a group's round avatar, or, for a node's
-/// group chat, the node's logo — its initial on the node's color when it has
-/// none — on a rounded square, the shape nodes have everywhere else.
+/// A chat's picture: a person's round avatar; a group chat's initial on a
+/// rounded square, since a group has no picture; or, for a node's group chat,
+/// the node's logo — its initial on the node's color when it has none — on
+/// the same shape, the one nodes have everywhere else.
 private struct ChatRowAvatar: View {
     let chat: Chat
     var size: CGFloat = 42
@@ -1132,25 +1179,28 @@ private struct ChatRowAvatar: View {
                     CachedRemoteImage(url: logoURL) { image in
                         image.resizable().scaledToFill()
                     } placeholder: {
-                        letterTile(node)
+                        letterTile(nodeAccentColor(node.colorHex))
                     }
                 } else {
-                    letterTile(node)
+                    letterTile(nodeAccentColor(node.colorHex))
                 }
             }
             .frame(width: size, height: size)
             .clipShape(shape)
+        } else if chat.isGroup {
+            letterTile(Theme.accentFill)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         } else {
             RemoteAvatar(url: chat.avatarURL, letter: chat.letter, variant: chat.variant, size: size)
         }
     }
 
-    private func letterTile(_ node: ChatNodeInfo) -> some View {
+    private func letterTile(_ color: Color) -> some View {
         Text(verbatim: chat.letter)
             .font(Theme.body(size * 0.42, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(nodeAccentColor(node.colorHex))
+            .background(color)
     }
 }
 
@@ -1417,6 +1467,8 @@ private struct ChatConversationView: View {
     @State private var draftSelection: Range<Int> = 0..<0
     /// The emoji panel in the keyboard's place.
     @State private var showsEmojiPanel = false
+    /// Who an @ being typed could mean.
+    @State private var mentions = MentionAutocompleteStore()
     /// The input's height: one line up to four, then it scrolls.
     @State private var inputHeight: CGFloat = 42
     @State private var appliedScrollSignature: String?
@@ -1451,6 +1503,12 @@ private struct ChatConversationView: View {
     /// Set by the pinned bar; consumed by the transcript's scroll.
     @State private var pinJumpTarget: Int?
     @State private var isShowingAddMembers = false
+    /// The owner's changes to a group chat, each asked about first.
+    @State private var isRenamingGroup = false
+    @State private var groupNameDraft = ""
+    @State private var isConfirmingDissolve = false
+    @State private var transferTarget: UserProfileTarget?
+    @State private var removeTarget: UserProfileTarget?
     /// Raising the keyboard has to bring the transcript with it. Anchoring the
     /// scroll view's bottom for `.sizeChanges` was not enough on device — the
     /// newest messages stayed behind the keyboard — so the scroll is explicit.
@@ -1522,7 +1580,8 @@ private struct ChatConversationView: View {
             ChatUserPickerSheet(
                 title: AppString("添加成员"),
                 confirmLabel: AppString("添加"),
-                friendRule: .always
+                friendRule: .always,
+                maxSelection: max(1, ChatConversationStore.maxGroupMembers - (store.groupChat?.memberCount ?? 1))
             ) { usernames in
                 await store.addMembers(usernames, channelID: chat.id)
             }
@@ -1620,8 +1679,16 @@ private struct ChatConversationView: View {
                 ? AppString("退出节点就不在这个群里了。这是私密节点，退出后要重新申请才能加入。只是嫌吵的话，可以把群设成屏蔽。")
                 : AppString("退出节点就不在这个群里了，也不再收到这个节点的通知。只是嫌吵的话，可以把群设成屏蔽。"))
         }
+        .modifier(ChatGroupDialogs(
+            store: store,
+            channelID: chat.id,
+            isRenaming: $isRenamingGroup,
+            nameDraft: $groupNameDraft,
+            isConfirmingDissolve: $isConfirmingDissolve,
+            onGone: { dismiss() }
+        ))
         .alert(
-            store.isDirectMessage ? AppString("退出这个会话？") : AppString("退出这个频道？"),
+            isGroupChat ? AppString("退出这个群聊？") : (store.isDirectMessage ? AppString("退出这个会话？") : AppString("退出这个频道？")),
             isPresented: $isConfirmingLeave
         ) {
             Button("退出", role: .destructive) {
@@ -1631,7 +1698,9 @@ private struct ChatConversationView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("退出后不再收到这里的消息，对方仍能看到之前的对话。")
+            Text(isGroupChat
+                ? AppString("退出后不再收到这个群的消息，需要群里的成员重新邀请才能回来。")
+                : AppString("退出后不再收到这里的消息，对方仍能看到之前的对话。"))
         }
         // Its own task: who may post is a separate question from the
         // transcript, and neither should wait for the other.
@@ -1742,7 +1811,8 @@ private struct ChatConversationView: View {
 
     private var memberListLabel: String {
         let title = store.channelKind.memberListTitle
-        return store.memberTotal > 0 ? "\(title) (\(store.memberTotal))" : title
+        let total = store.memberTotal > 0 ? store.memberTotal : (store.groupChat?.memberCount ?? 0)
+        return total > 0 ? "\(title) (\(total))" : title
     }
 
     /// Everyone in a group chat or channel, each row opening their profile.
@@ -1757,13 +1827,19 @@ private struct ChatConversationView: View {
                     }
 
                     ForEach(store.members) { member in
-                        Button {
-                            isShowingMembers = false
-                            app.openProfile(member)
-                        } label: {
-                            memberRow(member)
+                        HStack(spacing: 0) {
+                            Button {
+                                isShowingMembers = false
+                                app.openProfile(member)
+                            } label: {
+                                memberRow(member)
+                            }
+                            .buttonStyle(.pressable)
+
+                            if store.groupChat?.ownerMe == true, !isMe(member) {
+                                memberMenu(member)
+                            }
                         }
-                        .buttonStyle(.pressable)
                     }
 
                     // The list is capped; say so rather than implying the group
@@ -1795,6 +1871,59 @@ private struct ChatConversationView: View {
         }
         .standardSheet()
         .task { await store.loadMembers(channelID: chat.id) }
+        // On the sheet itself: the conversation can't present over it.
+        .alert(
+            AppString("把群主转让给 \(transferTarget?.username ?? "")？"),
+            isPresented: Binding(get: { transferTarget != nil }, set: { if !$0 { transferTarget = nil } }),
+            presenting: transferTarget
+        ) { member in
+            Button(AppString("转让")) {
+                Task { _ = await store.transferGroup(to: member.username, channelID: chat.id) }
+            }
+            Button(AppString("取消"), role: .cancel) {}
+        } message: { _ in
+            Text(AppString("转让后你就是普通成员了，不能再管理这个群，可以退出。"))
+        }
+        .alert(
+            AppString("把 \(removeTarget?.username ?? "") 移出群聊？"),
+            isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
+            presenting: removeTarget
+        ) { member in
+            Button(AppString("移出"), role: .destructive) {
+                Task { _ = await store.removeGroupMember(member.username, channelID: chat.id) }
+            }
+            Button(AppString("取消"), role: .cancel) {}
+        } message: { _ in
+            Text(AppString("移出后只有群主能再把这个人拉回来。"))
+        }
+    }
+
+    private func isMe(_ member: UserProfileTarget) -> Bool {
+        member.username.lowercased() == DiscourseAuth.shared.username?.lowercased()
+    }
+
+    /// What the owner can do with one member.
+    private func memberMenu(_ member: UserProfileTarget) -> some View {
+        Menu {
+            Button {
+                transferTarget = member
+            } label: {
+                Label(AppString("转让群主"), systemImage: "crown")
+            }
+            Button(role: .destructive) {
+                removeTarget = member
+            } label: {
+                Label(AppString("移出群聊"), systemImage: "person.badge.minus")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.textMuted)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .padding(.trailing, 8)
+        .accessibilityLabel(AppString("管理 \(member.username)"))
     }
 
     private func memberRow(_ member: UserProfileTarget) -> some View {
@@ -1807,10 +1936,21 @@ private struct ChatConversationView: View {
             )
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(member.displayName ?? member.username)
-                    .font(Theme.body(15, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(member.displayName ?? member.username)
+                        .font(Theme.body(15, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    if let owner = store.groupChat?.owner, owner.lowercased() == member.username.lowercased() {
+                        Text(AppString("群主"))
+                            .font(Theme.body(11, weight: .semibold))
+                            .foregroundStyle(Theme.accent900)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.accent100, in: Capsule())
+                            .fixedSize()
+                    }
+                }
                 Text("@\(member.username)")
                     .font(Theme.body(12))
                     .foregroundStyle(Theme.textMuted)
@@ -1869,6 +2009,27 @@ private struct ChatConversationView: View {
     /// list here, and leaving it means leaving the node.
     private var isNodeRoom: Bool { chat.node != nil }
 
+    private var isGroupChat: Bool { store.channelKind == .groupDirect }
+
+    /// The chat as it is now: a group can be renamed while it is open.
+    private var shownChat: Chat {
+        guard let name = store.groupName, !name.isEmpty else { return chat }
+        var shown = chat
+        shown.name = name
+        shown.letter = String(name.prefix(1)).uppercased()
+        shown.isGroup = true
+        return shown
+    }
+
+    /// 「群聊 · N 人」 under a group chat's name.
+    private var groupSubtitle: String? {
+        guard let group = store.groupChat else { return nil }
+        var text = group.memberCount.map { AppString("群聊 · \($0) 人") } ?? AppString("群聊")
+        if group.ownerMe == true { text += AppString(" · 你是群主") }
+        if store.isMuted { text += AppString(" · 免打扰") }
+        return text
+    }
+
     /// 「节点群 · N 人」 under a node room's name, with the level once it is
     /// anything but the default.
     private var nodeSubtitle: String? {
@@ -1890,10 +2051,23 @@ private struct ChatConversationView: View {
         isNodeRoom && store.nodeRoom?.member == true && !message.isMine && message.id > 0
     }
 
-    /// A node's managers may delete anyone's message in its chat; everywhere
-    /// else it is the author's own.
+    /// A node's managers may delete anyone's message in its chat, and a
+    /// group's owner in the group; everywhere else it is the author's own.
     private func canDelete(_ message: ChatConversationMessage) -> Bool {
-        message.canModify || (isNodeRoom && store.nodeRoom?.manager == true && message.id > 0)
+        if message.canModify { return true }
+        guard message.id > 0 else { return false }
+        return (isNodeRoom && store.nodeRoom?.manager == true) || store.groupChat?.ownerMe == true
+    }
+
+    /// 「某某加入了群聊」: a line between the bubbles, with nothing to do to it.
+    private func eventRow(_ message: ChatConversationMessage) -> some View {
+        Text(message.text)
+            .font(Theme.body(12))
+            .foregroundStyle(Theme.textMuted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 2)
     }
 
     // The three below are functions rather than ternaries at the call site:
@@ -1983,10 +2157,10 @@ private struct ChatConversationView: View {
             .glassButton(tint: Theme.bg.opacity(0.34), shape: .circle)
             .shadow(color: .black.opacity(0.08), radius: 9, y: 6)
 
-            ChatRowAvatar(chat: chat, size: 36)
+            ChatRowAvatar(chat: shownChat, size: 36)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(store.selectedThread?.title ?? chat.name)
+                Text(store.selectedThread?.title ?? shownChat.name)
                     .font(Theme.body(17, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
@@ -1997,8 +2171,8 @@ private struct ChatConversationView: View {
                         .font(Theme.body(12, weight: .medium))
                         .foregroundStyle(Theme.textMuted)
                         .lineLimit(1)
-                } else if let nodeSubtitle {
-                    Text(nodeSubtitle)
+                } else if let subtitle = nodeSubtitle ?? groupSubtitle {
+                    Text(subtitle)
                         .font(Theme.body(12, weight: .medium))
                         .foregroundStyle(Theme.textMuted)
                         .lineLimit(1)
@@ -2066,62 +2240,70 @@ private struct ChatConversationView: View {
                     }
 
                     ForEach(activeMessages) { message in
-                        ChatMessageBubble(
-                            message: message,
-                            onOpenThread: { thread in
-                                openThread(thread)
-                            },
-                            onOpenImage: { media in
-                                selectedMedia = media
-                            },
-                            onReply: replyAction(for: message),
-                            onOpenQuoted: { quoted in
-                                // Only if it's still loaded; the original can be
-                                // far enough back to be off the page.
-                                guard activeMessages.contains(where: { $0.id == quoted.id }) else {
-                                    ToastCenter.shared.show(AppString("原消息不在当前页"))
-                                    return
+                        if message.isEvent {
+                            eventRow(message)
+                                .id(message.id)
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { frame in
+                                    if message.id > 0 { rowFrames.frames[message.id] = frame }
                                 }
-                                withAnimation(.easeOut(duration: 0.22)) {
-                                    proxy.scrollTo(quoted.id, anchor: .center)
-                                }
-                            },
-                            onToggleReaction: { emoji in
-                                Task {
-                                    await store.toggleReaction(
-                                        emoji: emoji,
-                                        messageID: message.id,
-                                        channelID: chat.id
-                                    )
-                                }
-                            },
-                            onAddReaction: {
-                                reactionTarget = message
-                                isShowingEmojiPicker = true
-                            },
-                            onEdit: { editTarget = message },
-                            onDelete: deleteAction(for: message),
-                            onFlag: flagAction(for: message),
-                            onTogglePin: store.isPinningAvailable
-                                ? {
+                                .onDisappear { rowFrames.frames[message.id] = nil }
+                        } else {
+                            ChatMessageBubble(
+                                message: message,
+                                onOpenThread: { thread in
+                                    openThread(thread)
+                                },
+                                onOpenImage: { media in
+                                    selectedMedia = media
+                                },
+                                onReply: replyAction(for: message),
+                                onOpenQuoted: { quoted in
+                                    // Only if it's still loaded; the original can be
+                                    // far enough back to be off the page.
+                                    guard activeMessages.contains(where: { $0.id == quoted.id }) else {
+                                        ToastCenter.shared.show(AppString("原消息不在当前页"))
+                                        return
+                                    }
+                                    withAnimation(.easeOut(duration: 0.22)) {
+                                        proxy.scrollTo(quoted.id, anchor: .center)
+                                    }
+                                },
+                                onToggleReaction: { emoji in
                                     Task {
-                                        await store.togglePin(
+                                        await store.toggleReaction(
+                                            emoji: emoji,
                                             messageID: message.id,
                                             channelID: chat.id
                                         )
                                     }
-                                }
-                                : nil,
-                            isPinned: store.pins.contains { $0.messageID == message.id },
-                            onQuoteToPost: { quoteToPost(message) },
-                            onRetryFailed: { failedMessage = message }
-                        )
-                        .id(message.id)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { frame in
-                            if message.id > 0 { rowFrames.frames[message.id] = frame }
+                                },
+                                onAddReaction: {
+                                    reactionTarget = message
+                                    isShowingEmojiPicker = true
+                                },
+                                onEdit: { editTarget = message },
+                                onDelete: deleteAction(for: message),
+                                onFlag: flagAction(for: message),
+                                onTogglePin: store.isPinningAvailable
+                                    ? {
+                                        Task {
+                                            await store.togglePin(
+                                                messageID: message.id,
+                                                channelID: chat.id
+                                            )
+                                        }
+                                    }
+                                    : nil,
+                                isPinned: store.pins.contains { $0.messageID == message.id },
+                                onQuoteToPost: { quoteToPost(message) },
+                                onRetryFailed: { failedMessage = message }
+                            )
+                            .id(message.id)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { frame in
+                                if message.id > 0 { rowFrames.frames[message.id] = frame }
+                            }
+                            .onDisappear { rowFrames.frames[message.id] = nil }
                         }
-                        .onDisappear { rowFrames.frames[message.id] = nil }
-
                     }
 
                     if !store.isLoading && !store.isLoadingThread && activeMessages.isEmpty {
@@ -2307,8 +2489,8 @@ private struct ChatConversationView: View {
 
     private var conversationIntro: some View {
         VStack(spacing: 10) {
-            ChatRowAvatar(chat: chat, size: 104)
-            Text(chat.name)
+            ChatRowAvatar(chat: shownChat, size: 104)
+            Text(shownChat.name)
                 .font(Theme.heading(24, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
@@ -2493,6 +2675,11 @@ private struct ChatConversationView: View {
         }
     }
 
+    private var leaveLabel: String {
+        if isGroupChat { return AppString("退出群聊") }
+        return store.isDirectMessage ? AppString("退出会话") : AppString("退出频道")
+    }
+
     @ViewBuilder
     private var channelMenuContent: some View {
         // Three kinds, three answers. A one-to-one chat has a person behind it;
@@ -2505,10 +2692,21 @@ private struct ChatConversationView: View {
             } label: {
                 Label(memberListLabel, systemImage: "person.2")
             }
-            Button {
-                isShowingAddMembers = true
-            } label: {
-                Label("添加成员", systemImage: "person.badge.plus")
+            // Any member may add people, up to the server's limit.
+            if isGroupChat, (store.groupChat?.memberCount ?? 0) < ChatConversationStore.maxGroupMembers {
+                Button {
+                    isShowingAddMembers = true
+                } label: {
+                    Label("添加成员", systemImage: "person.badge.plus")
+                }
+            }
+            if store.groupChat?.ownerMe == true {
+                Button {
+                    groupNameDraft = store.groupName ?? ""
+                    isRenamingGroup = true
+                } label: {
+                    Label(AppString("修改群名"), systemImage: "pencil")
+                }
             }
         } else if let counterpart = store.counterpart {
             // `app.routedProfile` rather than a `NavigationLink` in the menu:
@@ -2544,10 +2742,19 @@ private struct ChatConversationView: View {
 
         Divider()
 
-        Button(role: .destructive) {
-            isConfirmingLeave = true
-        } label: {
-            Label(store.isDirectMessage ? AppString("退出会话") : AppString("退出频道"), systemImage: "rectangle.portrait.and.arrow.right")
+        // The owner can't leave, only hand the group over first or end it.
+        if store.groupChat?.ownerMe == true {
+            Button(role: .destructive) {
+                isConfirmingDissolve = true
+            } label: {
+                Label(AppString("解散群聊"), systemImage: "trash")
+            }
+        } else {
+            Button(role: .destructive) {
+                isConfirmingLeave = true
+            } label: {
+                Label(leaveLabel, systemImage: "rectangle.portrait.and.arrow.right")
+            }
         }
     }
 
@@ -2590,6 +2797,10 @@ private struct ChatConversationView: View {
 
             if !attachments.isEmpty {
                 attachmentStrip
+            }
+
+            if !mentions.suggestions.isEmpty {
+                MentionSuggestionBar(suggestions: mentions.suggestions) { pickMention($0) }
             }
 
             inputRow
@@ -2719,7 +2930,9 @@ private struct ChatConversationView: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
                 .onChange(of: draftRich) { _, value in
                     draft = ComposerEmojiCodec.plain(value)
+                    refreshMentions()
                 }
+                .onChange(of: draftSelection) { _, _ in refreshMentions() }
                 // Inside the field's capsule, where the system keyboard puts its
                 // own emoji key — and out of the way of 发送.
                 .overlay(alignment: .trailing) { emojiButton }
@@ -2789,6 +3002,30 @@ private struct ChatConversationView: View {
         }
         .buttonStyle(.pressableIcon)
         .accessibilityLabel(panelUp ? AppString("键盘") : AppString("表情"))
+    }
+
+    /// Suggests people after an @, anywhere but a one-to-one chat, which has
+    /// nobody else to mention.
+    private func refreshMentions() {
+        let text = String(draftRich.characters)
+        let caret = draftSelection.upperBound
+        guard store.channelKind != .direct,
+              MentionScanner.token(in: text, caretOffset: caret)?.kind == .user else {
+            mentions.clear()
+            return
+        }
+        mentions.update(text: text, caretOffset: caret)
+    }
+
+    /// Replaces what was typed with the name and puts the caret after it.
+    private func pickMention(_ suggestion: MentionSuggestion) {
+        guard let insertion = mentions.insertion(for: suggestion, in: String(draftRich.characters)) else { return }
+        let characters = draftRich.characters
+        let lower = characters.index(characters.startIndex, offsetBy: insertion.range.lowerBound)
+        let upper = characters.index(characters.startIndex, offsetBy: insertion.range.upperBound)
+        draftRich.replaceSubrange(lower..<upper, with: AttributedString(insertion.replacement))
+        let caret = min(insertion.caretOffset, draftRich.characters.count)
+        draftSelection = caret..<caret
     }
 
     private static let maxAttachments = 5
@@ -3041,6 +3278,50 @@ private struct ChatConversationView: View {
             try? await Task.sleep(for: .milliseconds(16))
             isPositioned = true
         }
+    }
+}
+
+/// A group chat's own dialogs, and what happens when the group goes away
+/// while it is open. Apart from the conversation because its body already
+/// asks as much of the type checker as it will take.
+private struct ChatGroupDialogs: ViewModifier {
+    let store: ChatConversationStore
+    let channelID: Int
+    @Binding var isRenaming: Bool
+    @Binding var nameDraft: String
+    @Binding var isConfirmingDissolve: Bool
+    let onGone: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .alert(AppString("修改群名"), isPresented: $isRenaming) {
+                TextField(AppString("群名称"), text: $nameDraft)
+                Button(AppString("保存")) {
+                    let name = nameDraft
+                    Task { _ = await store.renameGroup(name, channelID: channelID) }
+                }
+                Button(AppString("取消"), role: .cancel) {}
+            } message: {
+                Text(AppString("最长 30 个字符，所有成员都会看到改名的提示。"))
+            }
+            .alert(AppString("解散这个群聊？"), isPresented: $isConfirmingDissolve) {
+                Button(AppString("解散"), role: .destructive) {
+                    Task { if await store.dissolveGroup(channelID) { onGone() } }
+                }
+                Button(AppString("取消"), role: .cancel) {}
+            } message: {
+                Text(AppString("解散后所有成员都会被移出，聊天记录不再保留。"))
+            }
+            .onChange(of: store.groupDeparture) { _, departure in
+                guard let departure else { return }
+                let name = store.groupName ?? ""
+                switch departure {
+                case .kicked: ToastCenter.shared.show(AppString("你被移出了群聊「\(name)」"))
+                case .dissolved: ToastCenter.shared.show(AppString("群聊「\(name)」已被群主解散"))
+                case .left: break
+                }
+                onGone()
+            }
     }
 }
 

@@ -2619,7 +2619,9 @@ private enum ChatListMapper {
             avatarURL: avatarURL(for: channel),
             unreadCount: max(0, messageUnreadCount),
             threadUnreadCount: threadUnreadCount,
-            node: nodeInfo(for: channel)
+            node: nodeInfo(for: channel),
+            isGroup: isGroup(channel),
+            isDirect: channel.isDirectMessage && !isGroup(channel)
         )
     }
 
@@ -2641,7 +2643,9 @@ private enum ChatListMapper {
     }
 
     private static func displayName(for channel: ChatChannel) -> String {
-        if channel.isDirectMessage {
+        // A group chat always has a name; only a one-to-one chat goes by who
+        // is in it.
+        if channel.isDirectMessage, !isGroup(channel) {
             var names: [String] = []
             for user in displayUsers(for: channel) {
                 let name = displayName(for: user)
@@ -2667,6 +2671,10 @@ private enum ChatListMapper {
             return username
         }
         return channel.isDirectMessage ? AppString("私信") : AppString("频道")
+    }
+
+    private static func isGroup(_ channel: ChatChannel) -> Bool {
+        channel.groupChat != nil || channel.chatable?.group == true
     }
 
     private static func displayName(for user: ChatUser) -> String {
@@ -2695,7 +2703,7 @@ private enum ChatListMapper {
 
     private static func avatarURL(for channel: ChatChannel) -> URL? {
         if let node = channel.node { return resolvedAvatarURL(node.logoUrl, size: 120) }
-        guard channel.isDirectMessage else { return nil }
+        guard channel.isDirectMessage, !isGroup(channel) else { return nil }
         return displayUsers(for: channel)
             .compactMap { resolvedAvatarURL($0.avatarTemplate, size: 120) }
             .first
@@ -2846,6 +2854,7 @@ private enum ChatMessageMapper {
             isEdited: message.edited ?? false,
             // Drops the nulls the server sends for unresolvable custom flags.
             availableFlags: (message.availableFlags ?? []).compactMap { $0 },
+            isEvent: message.isEvent ?? false,
             content: content.fragments,
             media: content.media,
             videos: content.videos
@@ -3786,10 +3795,12 @@ final class MessageCenterStore {
     /// The same endpoint either way: `target_usernames[]` with more than one
     /// name makes Discourse create a *group* direct message. Existing channels
     /// come back rather than duplicates.
-    func createDirectMessage(with usernames: [String]) async -> Chat? {
+    ///
+    /// `name` is the group's, when there are several.
+    func createDirectMessage(with usernames: [String], name: String = "") async -> Chat? {
         guard !usernames.isEmpty else { return nil }
         do {
-            let response = try await client.createDirectMessageChannel(usernames: usernames)
+            let response = try await client.createDirectMessageChannel(usernames: usernames, name: name)
             let chat = ChatListMapper.chat(from: response.channel, displayIndex: 0)
             // Show up in the inbox straight away rather than after a reload.
             if !chats.contains(where: { $0.id == chat.id }) {
@@ -3797,7 +3808,7 @@ final class MessageCenterStore {
             }
             return chat
         } catch {
-            ToastCenter.shared.showError(error)
+            ToastCenter.shared.showGroupError(error)
             return nil
         }
     }
@@ -4761,6 +4772,17 @@ final class ChatConversationStore {
     /// `DirectMessage` channels server-side; `chatable.group` is what separates
     /// them, and it decides whether 查看资料 means one person or a member list.
     var channelKind: ChatChannelKind = .direct
+    /// Who runs the group chat and how many are in it, and its name as it is
+    /// now; nil for every other kind.
+    private(set) var groupChat: ChatChannel.GroupChat?
+    private(set) var groupName: String?
+    /// The group is over for this reader, while its screen was open.
+    enum GroupDeparture { case kicked, dissolved, left }
+    private(set) var groupDeparture: GroupDeparture?
+    /// The reader is ending it from here, so the event it raises isn't news.
+    private var isLeavingGroup = false
+    /// 群主 included; the server refuses more.
+    static let maxGroupMembers = 20
     /// The channel's pinned messages, and whether the site allows pinning.
     var pins: [ChatPinnedMessage] = []
     var isPinningAvailable = false
@@ -5218,6 +5240,7 @@ final class ChatConversationStore {
         guard let channel = try? await client.chatChannel(id: channelID).channel else { return }
         isDirectMessage = channel.isDirectMessage
         channelKind = ChatChannelKind(channel)
+        applyGroup(channel)
         members = []
         memberTotal = 0
         pins = []
@@ -5233,6 +5256,95 @@ final class ChatConversationStore {
                     avatarURL: $0.avatarTemplate.flatMap { client.avatarURL(template: $0, size: 120) }
                 )
             }
+    }
+
+    // MARK: Group chat
+
+    private func applyGroup(_ channel: ChatChannel) {
+        groupChat = channel.groupChat
+        groupName = channel.groupChat == nil ? nil : channel.title
+    }
+
+    /// Reads the group's name, owner and size again after one of them changed.
+    private func refreshGroup(_ channelID: Int) async {
+        guard let channel = try? await client.chatChannel(id: channelID).channel,
+              loadedChannelID == channelID else { return }
+        applyGroup(channel)
+    }
+
+    func renameGroup(_ name: String, channelID: Int) async -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != groupName else { return false }
+        return await changeGroup(channelID) { try await client.renameChatGroup(id: channelID, name: name) }
+    }
+
+    func transferGroup(to username: String, channelID: Int) async -> Bool {
+        await changeGroup(channelID) { try await client.transferChatGroup(id: channelID, to: username) }
+    }
+
+    func removeGroupMember(_ username: String, channelID: Int) async -> Bool {
+        let removed = await changeGroup(channelID) {
+            try await client.removeFromChatGroup(id: channelID, username: username)
+        }
+        if removed {
+            members.removeAll { $0.username.lowercased() == username.lowercased() }
+            memberTotal = members.count
+        }
+        return removed
+    }
+
+    /// Ends the group for everyone. Returns whether it worked, so the screen
+    /// only dismisses on success.
+    func dissolveGroup(_ channelID: Int) async -> Bool {
+        isLeavingGroup = true
+        do {
+            _ = try await client.dissolveChatGroup(id: channelID)
+            await MessageCenterStore.shared.reload()
+            return true
+        } catch {
+            isLeavingGroup = false
+            ToastCenter.shared.showGroupError(error)
+            return false
+        }
+    }
+
+    /// One change by the owner. It leaves a line in the conversation and may
+    /// change the row in the list, so both are read again.
+    private func changeGroup(_ channelID: Int, _ change: () async throws -> Data) async -> Bool {
+        do {
+            _ = try await change()
+        } catch {
+            ToastCenter.shared.showGroupError(error)
+            return false
+        }
+        await refreshGroup(channelID)
+        await refreshLatest(channelID: channelID)
+        await MessageCenterStore.shared.reload()
+        return true
+    }
+
+    /// What a live event says about the group itself. Returns whether the
+    /// reader is out of it, and there is nothing left to refresh.
+    private func applyGroupEvent(_ payload: Data, channelID: Int) async -> Bool {
+        guard channelKind == .groupDirect,
+              let event = try? NodelocJSON.decode(NLStreamChatEvent.self, from: payload) else { return false }
+        switch event.type {
+        case "dissolved":
+            if !isLeavingGroup { groupDeparture = .dissolved }
+            return true
+        case "member" where event.joined != true && event.left != nil && event.left == NodelocAdapterState.shared.me?.id:
+            if !isLeavingGroup { groupDeparture = event.kicked == true ? .kicked : .left }
+            return true
+        case "updated", "member", "resync":
+            // The roster is read again when its sheet next opens.
+            members = []
+            await refreshGroup(channelID)
+        case "new" where event.system == true:
+            await refreshGroup(channelID)
+        default:
+            break
+        }
+        return false
     }
 
     /// Pinned messages, and whether pinning is available at all.
@@ -5293,13 +5405,14 @@ final class ChatConversationStore {
             members = []
             memberTotal = 0
             ToastCenter.shared.show(usernames.count == 1 ? AppString("已添加成员") : AppString("已添加 \(usernames.count) 位成员"))
+            await refreshGroup(channelID)
             return true
         } catch {
             // A notice, not `errorText`: that line sits at the foot of the
             // conversation, under the picker that stays open on a failure,
             // so the server's reason (not a friend, removed by the owner)
             // went unread.
-            ToastCenter.shared.showError(error)
+            ToastCenter.shared.showGroupError(error)
             return false
         }
     }
@@ -5599,11 +5712,13 @@ final class ChatConversationStore {
     /// Leaves the conversation. Returns whether it worked, so the screen only
     /// dismisses on success.
     func leaveChannel(_ channelID: Int) async -> Bool {
+        isLeavingGroup = true
         do {
             try await client.unfollowChatChannel(id: channelID)
             await MessageCenterStore.shared.reload()
             return true
         } catch {
+            isLeavingGroup = false
             ToastCenter.shared.showError(error)
             return false
         }
@@ -5634,8 +5749,9 @@ final class ChatConversationStore {
     /// slower is a much better failure than a transcript that silently stops
     /// updating.
     private func handle(_ event: MessageBusEvent, channelID: Int) async {
-        if let payload = event.payload, await appendFromBus(payload, channelID: channelID) {
-            return
+        if let payload = event.payload {
+            if await appendFromBus(payload, channelID: channelID) { return }
+            if await applyGroupEvent(payload, channelID: channelID) { return }
         }
         await refreshLatest(channelID: channelID)
     }
