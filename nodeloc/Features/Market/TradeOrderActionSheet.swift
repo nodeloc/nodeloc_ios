@@ -8,7 +8,6 @@
 //  with everything filled in still there.
 //
 
-import ImageIO
 import PhotosUI
 import SwiftUI
 
@@ -259,32 +258,14 @@ struct TradeOrderActionSheet: View {
         }
     }
 
-    /// The server keeps the original, and the other side can open it: where a
-    /// photo was taken stays out of it. Nil when it can't be taken out.
-    @concurrent
-    nonisolated private static func withoutLocation(_ data: Data) async -> Data? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              properties[kCGImagePropertyGPSDictionary] != nil else { return data }
-        let out = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(out, type, 1, nil) else { return nil }
-        // Written anew rather than copied with the location excluded: that copy
-        // loses a JPEG's rotation and leaves the location in a HEIC.
-        let options: [CFString: Any] = [kCGImagePropertyGPSDictionary: kCFNull as Any, kCGImageDestinationLossyCompressionQuality: 0.9]
-        CGImageDestinationAddImageFromSource(destination, source, 0, options as CFDictionary)
-        guard CGImageDestinationFinalize(destination), out.length > 0 else { return nil }
-        return out as Data
-    }
-
     private func upload(_ items: [PhotosPickerItem]) async {
         uploading = true
         defer { uploading = false }
         for item in items where form.images.count < TradeOrderForm.imageLimit {
             do {
-                guard let picked = try await item.loadTransferable(type: Data.self), !picked.isEmpty else {
+                guard let data = try await item.loadTransferable(type: Data.self), !data.isEmpty else {
                     throw ComposeUploadError.encodingFailed
                 }
-                guard let data = await Self.withoutLocation(picked) else { throw ComposeUploadError.encodingFailed }
                 let type = item.supportedContentTypes.first { $0.conforms(to: .image) } ?? .jpeg
                 let name = "evidence-\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")"
                 let mime = type.preferredMIMEType ?? "image/jpeg"

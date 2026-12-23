@@ -36092,6 +36092,16 @@
           }
         }
       }
+    },
+    "没能去掉文件里的拍摄位置，所以没有上传。可以截图后再传，或换一个文件。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t remove the location from this file, so it wasn’t uploaded. Upload a screenshot of it instead, or choose another file."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

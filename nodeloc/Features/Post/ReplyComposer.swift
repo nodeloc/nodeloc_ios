@@ -970,7 +970,9 @@ struct ReplyComposer: View {
             if let previousURL {
                 imageAttachments[current].upload = .ready(previousURL)
             } else {
-                imageAttachments[current].upload = .failed(AppString("上传失败，点按重试"))
+                imageAttachments[current].upload = .failed(
+                    (error as? UploadPrivacyError)?.errorDescription ?? AppString("上传失败，点按重试")
+                )
             }
         }
     }
