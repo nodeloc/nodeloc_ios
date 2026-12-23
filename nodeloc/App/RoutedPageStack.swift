@@ -93,6 +93,7 @@ struct RoutedPageStack: View {
         case .saved: return AppString("我的收藏")
         case .myNodes: return AppString("我的节点")
         case .trades: return AppString("我的交易")
+        case .tradeOrder(let id): return AppString("订单 #\(String(id))")
         case .onboardingGuide: return AppString("新人指引")
         case .nodeAdmin(_, let name): return AppString("\(name) 管理")
         case .history: return AppString("浏览记录")
@@ -184,6 +185,8 @@ struct RoutedPageStack: View {
             MyNodesPage { pop(page) }
         case .trades:
             TradesPage { pop(page) }
+        case .tradeOrder(let id):
+            TradeOrderPage(id: id, navigation: navigation) { pop(page) }
         case .onboardingGuide:
             OnboardingGuidePage { pop(page) }
         case .nodeAdmin(let slug, let name):

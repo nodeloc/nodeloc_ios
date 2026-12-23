@@ -8,8 +8,8 @@
 //
 //  Endpoints: GET /api/v1/saved and /bookmark-folders; GET /api/v1/me/nodes;
 //  GET /api/v1/trade-orders; GET /api/v1/me/onboarding. Everything that moves
-//  money on an order (pay, ship, confirm, dispute) happens on the order's web
-//  page, which a card opens in the in-app browser.
+//  money on an order (pay, ship, confirm, dispute) happens on the order's own
+//  page, which a card opens (TradeOrderPage).
 //
 
 import SwiftUI
@@ -752,46 +752,103 @@ struct MyNodesPage: View {
 
 // MARK: - 我的交易
 
-nonisolated struct NLTradeOrders: Decodable, Sendable {
-    nonisolated struct Order: Decodable, Sendable, Identifiable {
-        let id: Int
-        let topicId: Int?
-        let title: String
-        let tradeKind: String?
-        let role: String?
-        let buyer: String?
-        let seller: String?
-        let quantity: Int?
-        let unitPriceCents: Int?
-        /// The goods.
-        let amountCents: Int?
-        let feePercent: Int?
-        /// The fee the buyer pays on top, and the goods and it together.
-        let buyerFeeCents: Int?
-        let totalCents: Int?
-        let status: String
-        let todo: Bool?
-        let createdAt: String?
+@MainActor
+@Observable
+final class TradeListStore {
+    private(set) var orders: [NLTradeOrder] = []
+    private(set) var summary: NLTradeOrders.Summary?
+    private(set) var counts: [String: Int] = [:]
+    private(set) var isLoading = false
+    private(set) var isLoadingMore = false
+    /// The next page failed: 重试 at the end instead of asking again and again.
+    private(set) var moreFailed = false
+    private(set) var errorText: String?
+    private(set) var tab = "bought"
+    private(set) var status = ""
+    private(set) var hasLoaded = false
+    private var next: Int?
+    /// Bumped by every first page; older answers are dropped.
+    private var generation = 0
+    private let client = DiscourseClient.orders
+
+    var hasMore: Bool { next != nil }
+
+    func show(tab: String, status: String = "") async {
+        if tab != self.tab || status != self.status {
+            self.tab = tab
+            self.status = status
+            orders = []
+            next = nil
+            hasLoaded = false
+        }
+        await load()
     }
-    nonisolated struct Summary: Decodable, Sendable {
-        let todoTotal: Int?
-        let pendingPayoutCents: Int?
+
+    func load() async {
+        generation += 1
+        let mine = generation
+        isLoading = true
+        errorText = nil
+        defer { if mine == generation { isLoading = false } }
+        do {
+            let page = try await client.tradeOrders(tab: tab, status: status)
+            guard mine == generation else { return }
+            orders = page.orders
+            next = page.next
+            moreFailed = false
+            take(page)
+            hasLoaded = true
+        } catch {
+            guard mine == generation else { return }
+            errorText = error.localizedDescription
+        }
     }
-    let orders: [Order]
-    let nextBefore: Int?
-    let summary: Summary?
-    let counts: [String: Int]?
+
+    func loadMore() async {
+        guard let before = next, !isLoadingMore, !isLoading else { return }
+        let mine = generation
+        isLoadingMore = true
+        moreFailed = false
+        defer { isLoadingMore = false }
+        do {
+            let page = try await client.tradeOrders(tab: tab, status: status, before: before)
+            guard mine == generation else { return }
+            let have = Set(orders.map(\.id))
+            orders += page.orders.filter { !have.contains($0.id) }
+            next = page.next
+        } catch {
+            if mine == generation { moreFailed = true }
+        }
+    }
+
+    /// Back from an order: that card and the numbers are read again, and the
+    /// list stays where it was, even if the order no longer fits the filter.
+    func refresh(orderID: Int) async {
+        let mine = generation
+        async let one = try? client.tradeOrder(id: orderID)
+        async let page = try? client.tradeOrders(tab: tab, status: status, limit: 1)
+        let (fresh, first) = await (one, page)
+        guard mine == generation else { return }
+        if let fresh, let index = orders.firstIndex(where: { $0.id == fresh.id }) { orders[index] = fresh }
+        if let first { take(first) }
+    }
+
+    private func take(_ page: NLTradeOrders) {
+        summary = page.summary ?? summary
+        counts = page.counts ?? counts
+    }
+
+    /// How many a filter holds, for its chip.
+    func count(_ filter: String) -> Int? { summary?.tabs?[tab]?[filter.isEmpty ? "all" : filter] }
 }
 
 struct TradesPage: View {
     let onClose: () -> Void
 
     @Environment(AppState.self) private var app
-    @Environment(BrowserState.self) private var browser
-    @State private var tab = "bought"
-    @State private var status = ""
-    @State private var page: NLTradeOrders?
-    @State private var loading = true
+    @State private var store = TradeListStore()
+    /// The order that was opened, read again on the way back.
+    @State private var openedID: Int?
     @State private var showsEscrowInfo = false
 
     private let statuses: [(String, String)] = [
@@ -803,7 +860,7 @@ struct TradesPage: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                if let payout = page?.summary?.pendingPayoutCents, payout > 0 {
+                if let payout = store.summary?.pendingPayoutCents, payout > 0 {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(AppString("待结算")).font(Theme.body(13)).foregroundStyle(Theme.textMuted)
                         Text(TradeCard.yuan(payout)).font(Theme.body(24, weight: .bold))
@@ -812,21 +869,27 @@ struct TradesPage: View {
                     .background(Theme.bg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.divider, lineWidth: 1))
                 }
-                if let todo = page?.summary?.todoTotal, todo > 0 {
-                    Label(AppString("有 \(todo) 笔订单等你处理"), systemImage: "bell")
+                if let todo = store.summary?.todoTotal, todo > 0 {
+                    Button(action: showTodo) {
+                        HStack {
+                            Label(AppString("有 \(todo) 笔订单等你处理"), systemImage: "bell")
+                            Spacer(minLength: 8)
+                            Text(AppString("去处理")).fontWeight(.bold)
+                        }
                         .font(Theme.body(14, weight: .semibold))
                         .foregroundStyle(AdminTone.orange.text)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(AdminTone.orange.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.pressable)
                 }
-                if tab != "disputes" {
+                if store.tab != "disputes" {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(statuses, id: \.0) { key, title in
-                                CountChip(title: title, count: nil, selected: status == key) {
-                                    status = key
-                                    Task { await load() }
+                                CountChip(title: title, count: store.count(key), selected: store.status == key) {
+                                    Task { await store.show(tab: store.tab, status: key) }
                                 }
                             }
                         }
@@ -834,14 +897,27 @@ struct TradesPage: View {
                     .scrollIndicators(.hidden)
                     .scrollClipDisabled()
                 }
-                if loading && page == nil {
-                    ForEach(["a", "b"], id: \.self) { _ in CardSkeleton(height: 160) }
-                } else if (page?.orders ?? []).isEmpty {
-                    EmptyStateView(icon: "arrow.left.arrow.right", message: AppString("这里还没有订单"))
+                if let error = store.errorText {
+                    EnergyRetryView(message: error) { Task { await store.load() } }
+                }
+                if !store.orders.isEmpty {
+                    ForEach(store.orders) { order in
+                        orderCard(order)
+                            .onAppear {
+                                if order.id == store.orders.last?.id, !store.moreFailed { Task { await store.loadMore() } }
+                            }
+                    }
+                    if store.moreFailed {
+                        EnergyRetryView(message: AppString("没能加载更多")) { Task { await store.loadMore() } }
+                    } else if store.hasMore {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+                    }
+                } else if store.hasLoaded {
+                    EmptyStateView(icon: "arrow.left.arrow.right", message: emptyText)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 30)
-                } else {
-                    ForEach(page?.orders ?? []) { order in orderCard(order) }
+                } else if store.errorText == nil {
+                    ForEach(["a", "b"], id: \.self) { _ in CardSkeleton(height: 160) }
                 }
             }
             .padding(.horizontal, 16)
@@ -859,15 +935,11 @@ struct TradesPage: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker(AppString("订单"), selection: Binding(
-                        get: { tab },
-                        set: { key in
-                            tab = key
-                            status = ""
-                            Task { await load() }
-                        }
+                        get: { store.tab },
+                        set: { key in Task { await store.show(tab: key) } }
                     )) {
                         ForEach(Self.tabs, id: \.0) { key, title in
-                            if let count = page?.counts?[key], count > 0 {
+                            if let count = store.counts[key], count > 0 {
                                 Text(AppString("\(title)（\(count) 待处理）")).tag(key)
                             } else {
                                 Text(title).tag(key)
@@ -880,7 +952,7 @@ struct TradesPage: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(Self.tabs.first { $0.0 == tab }?.1 ?? "")
+                        Text(Self.tabs.first { $0.0 == store.tab }?.1 ?? "")
                             .font(Theme.body(15, weight: .semibold))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 11, weight: .bold))
@@ -893,7 +965,7 @@ struct TradesPage: View {
                         }
                     }
                 }
-                .accessibilityLabel(AppString("订单：\(Self.tabs.first { $0.0 == tab }?.1 ?? "")"))
+                .accessibilityLabel(AppString("订单：\(Self.tabs.first { $0.0 == store.tab }?.1 ?? "")"))
             }
         }
         .alert(AppString("担保交易"), isPresented: $showsEscrowInfo) {
@@ -901,8 +973,37 @@ struct TradesPage: View {
         } message: {
             Text(AppString("买家付款后钱由平台代收，确认收货后扣除手续费记入卖家余额。卖家超时未发货自动退款，买家超时未确认自动结算，有争议可以申请平台介入。"))
         }
-        .task { await load() }
-        .refreshable { await load() }
+        .task {
+            if !store.hasLoaded {
+                await store.load()
+            } else if let id = openedID {
+                openedID = nil
+                await store.refresh(orderID: id)
+            }
+        }
+        // Its own task: the list redrawing must not cancel the refresh.
+        .refreshable { await Task { await store.load() }.value }
+    }
+
+    private var emptyText: String {
+        if !store.status.isEmpty { return AppString("这个状态下没有订单") }
+        return switch store.tab {
+        case "sold": AppString("还没有卖出过东西。发帖时选「交易」就能出售。")
+        case "disputes": AppString("没有纠纷，交易都很顺利。")
+        default: AppString("还没有买过东西。在出售帖上购买、或者在自己的求购帖里选中报价付款后，订单会出现在这里。")
+        }
+    }
+
+    /// The list holding the first order that waits for the reader.
+    private func showTodo() {
+        guard let first = store.summary?.todo?.first else { return }
+        Task {
+            if first.status == "disputed" {
+                await store.show(tab: "disputes")
+            } else {
+                await store.show(tab: first.role == "seller" ? "sold" : "bought", status: "todo")
+            }
+        }
     }
 
     private static let tabs: [(String, String)] = [
@@ -910,31 +1011,17 @@ struct TradesPage: View {
     ]
 
     private var otherTabHasTodo: Bool {
-        Self.tabs.contains { key, _ in key != tab && (page?.counts?[key] ?? 0) > 0 }
+        Self.tabs.contains { key, _ in key != store.tab && (store.counts[key] ?? 0) > 0 }
     }
 
-    private func load() async {
-        loading = true
-        defer { loading = false }
-        var query = [URLQueryItem(name: "tab", value: tab)]
-        if !status.isEmpty { query.append(URLQueryItem(name: "status", value: status)) }
-        page = try? await DiscourseClient().get("api/v1/trade-orders", query: query)
-    }
-
-    private func orderCard(_ order: NLTradeOrders.Order) -> some View {
+    private func orderCard(_ order: NLTradeOrder) -> some View {
         Button {
-            if let url = nodelocSiteURL("/trades?order=\(order.id)") {
-                LinkRouter.open(url, app: app, browser: browser)
-            }
+            openedID = order.id
+            app.pushPage(.tradeOrder(id: order.id))
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Text(statusTitle(order.status))
-                        .font(Theme.body(12, weight: .bold))
-                        .foregroundStyle(AdminTone.amber.text)
-                        .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .background(AdminTone.amber.fill, in: Capsule())
+                    TradeOrderPill(text: NLTradeOrder.statusTitle(order.status), tone: order.statusTone)
                     Text(order.title)
                         .font(Theme.body(16, weight: .bold))
                         .foregroundStyle(Theme.text)
@@ -992,19 +1079,6 @@ struct TradesPage: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(order.todo == true ? Theme.accent : Theme.divider, lineWidth: order.todo == true ? 1.5 : 1))
         }
         .buttonStyle(.pressable)
-    }
-
-    private func statusTitle(_ status: String) -> String {
-        switch status {
-        case "pending_payment": AppString("待付款")
-        case "paid": AppString("待发货")
-        case "shipped": AppString("待收货")
-        case "completed": AppString("已完成")
-        case "cancelled", "closed": AppString("已取消")
-        case "disputed": AppString("纠纷中")
-        case "resolved": AppString("纠纷已处理")
-        default: status
-        }
     }
 }
 

@@ -2,6 +2,36 @@
   "sourceLanguage" : "en",
   "strings" : {
     "" : {},
+    "截图（%lld/%lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots (%1$lld/%2$lld)"
+          }
+        }
+      }
+    },
+    "截图 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot %lld"
+          }
+        }
+      }
+    },
+    "拍错了 / 不想要了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordered by mistake / no longer wanted"
+          }
+        }
+      }
+    },
     "线上交付" : {
       "localizations" : {
         "en" : {
@@ -62,6 +92,16 @@
         }
       }
     },
+    "价格标错了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong price"
+          }
+        }
+      }
+    },
     "价格从高到低" : {
       "localizations" : {
         "en" : {
@@ -98,6 +138,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Price: low to high"
+          }
+        }
+      }
+    },
+    "货有问题 / 不能用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faulty / doesn’t work"
+          }
+        }
+      }
+    },
+    "货款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goods"
           }
         }
       }
@@ -1508,6 +1568,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld-person milestone"
+          }
+        }
+      }
+    },
+    "%lld 件 × %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld × %2$@"
           }
         }
       }
@@ -3514,6 +3584,16 @@
         }
       }
     },
+    "上传截图或聊天记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload screenshots or chat records"
+          }
+        }
+      }
+    },
     "上传太频繁，请稍后重试。" : {
       "localizations" : {
         "en" : {
@@ -3585,6 +3665,16 @@
         }
       }
     },
+    "下单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordered"
+          }
+        }
+      }
+    },
     "下一张" : {
       "localizations" : {
         "en" : {
@@ -3631,6 +3721,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Take this trade down?"
+          }
+        }
+      }
+    },
+    "不收取" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
           }
         }
       }
@@ -3963,6 +4063,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No limit"
+          }
+        }
+      }
+    },
+    "与帖子描述不符" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not as described"
           }
         }
       }
@@ -4511,6 +4621,156 @@
         }
       }
     },
+    "买家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buyer"
+          }
+        }
+      }
+    },
+    "买家下单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer placed the order"
+          }
+        }
+      }
+    },
+    "买家取消了订单，已全额退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer cancelled the order; refunded in full"
+          }
+        }
+      }
+    },
+    "买家取消了订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer cancelled the order"
+          }
+        }
+      }
+    },
+    "买家另付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid by the buyer on top"
+          }
+        }
+      }
+    },
+    "买家已付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buyer paid"
+          }
+        }
+      }
+    },
+    "买家申请平台介入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer opened a dispute"
+          }
+        }
+      }
+    },
+    "买家的说明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buyer’s statement"
+          }
+        }
+      }
+    },
+    "买家的理由" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buyer’s reason"
+          }
+        }
+      }
+    },
+    "买家确认收货，交易完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer confirmed receipt; trade completed"
+          }
+        }
+      }
+    },
+    "买家确认收货，扣除手续费 %@ 后 %@ 记入余额" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer confirmed receipt; after the %1$@ fee, %2$@ was added to your balance"
+          }
+        }
+      }
+    },
+    "买家确认收货，%@ 记入余额（手续费由买家另付）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer confirmed receipt; %@ added to your balance (the buyer paid the fee)"
+          }
+        }
+      }
+    },
+    "买家确认收货后结算到余额，%@ 自动确认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The money goes to your balance once the buyer confirms receipt; confirmed automatically on %@"
+          }
+        }
+      }
+    },
+    "买家补充了说明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer added a statement"
+          }
+        }
+      }
+    },
+    "买家要求取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer asked to cancel"
+          }
+        }
+      }
+    },
     "买家可以出更低的价，你同意后对方再付款；砍价公开显示在交易卡片上" : {
       "localizations" : {
         "en" : {
@@ -4537,6 +4797,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buyer pays the fee"
+          }
+        }
+      }
+    },
+    "买家付款，钱由平台代收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer paid; the platform holds the money"
           }
         }
       }
@@ -4629,6 +4899,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Internet Culture"
+          }
+        }
+      }
+    },
+    "交付信息（可选）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivery details (optional)"
+          }
+        }
+      }
+    },
+    "交付信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivery details"
           }
         }
       }
@@ -5090,6 +5380,46 @@
         }
       }
     },
+    "付款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid"
+          }
+        }
+      }
+    },
+    "付款 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay %@"
+          }
+        }
+      }
+    },
+    "付款单号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payment number"
+          }
+        }
+      }
+    },
+    "付款期限已过，订单已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not paid in time; the order was closed"
+          }
+        }
+      }
+    },
     "付款时按成交价另付 %lld%% 手续费。" : {
       "localizations" : {
         "en" : {
@@ -5422,6 +5752,116 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The author edited the post"
+          }
+        }
+      }
+    },
+    "你下单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You placed the order"
+          }
+        }
+      }
+    },
+    "你付款，钱由平台代收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You paid; the platform holds the money"
+          }
+        }
+      }
+    },
+    "你发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You delivered"
+          }
+        }
+      }
+    },
+    "你取消了订单，已全额退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You cancelled the order; refunded in full"
+          }
+        }
+      }
+    },
+    "你取消了订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You cancelled the order"
+          }
+        }
+      }
+    },
+    "你同意砍价，生成订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You accepted the offer; order created"
+          }
+        }
+      }
+    },
+    "你申请平台介入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You opened a dispute"
+          }
+        }
+      }
+    },
+    "你确认收货，交易完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You confirmed receipt; trade completed"
+          }
+        }
+      }
+    },
+    "你补充了说明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You added a statement"
+          }
+        }
+      }
+    },
+    "你选中报价，下单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You chose the quote and ordered"
+          }
+        }
+      }
+    },
+    "你需支付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You pay"
           }
         }
       }
@@ -6602,6 +7042,26 @@
         }
       }
     },
+    "全额退给买家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All back to the buyer"
+          }
+        }
+      }
+    },
+    "全额给卖家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All to the seller"
+          }
+        }
+      }
+    },
     "全新" : {
       "localizations" : {
         "en" : {
@@ -7382,6 +7842,26 @@
         }
       }
     },
+    "具体情况（可选）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details (optional)"
+          }
+        }
+      }
+    },
+    "具体情况" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
+          }
+        }
+      }
+    },
     "具体说明（可选）" : {
       "localizations" : {
         "en" : {
@@ -7519,6 +7999,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unfinished posts and replies are saved here automatically."
+          }
+        }
+      }
+    },
+    "写清楚发生了什么，平台会结合双方说明和聊天记录判断" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Say what happened. The platform decides from both sides’ statements and chat records"
           }
         }
       }
@@ -8678,6 +9168,126 @@
         }
       }
     },
+    "卖家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seller"
+          }
+        }
+      }
+    },
+    "卖家发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller delivered"
+          }
+        }
+      }
+    },
+    "卖家取消了订单，已全额退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller cancelled the order; refunded in full"
+          }
+        }
+      }
+    },
+    "卖家同意砍价，生成订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller accepted the offer; order created"
+          }
+        }
+      }
+    },
+    "卖家承担" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid by the seller"
+          }
+        }
+      }
+    },
+    "卖家申请平台介入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller opened a dispute"
+          }
+        }
+      }
+    },
+    "卖家的说明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seller’s statement"
+          }
+        }
+      }
+    },
+    "卖家的理由" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seller’s reason"
+          }
+        }
+      }
+    },
+    "卖家补充了说明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller added a statement"
+          }
+        }
+      }
+    },
+    "卖家要求取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller asked to cancel"
+          }
+        }
+      }
+    },
+    "卖家超时没发货，已自动全额退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller didn’t deliver in time; refunded in full"
+          }
+        }
+      }
+    },
+    "卖家需在 %@ 前发货，超时自动全额退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller must deliver by %@, or you’re refunded in full"
+          }
+        }
+      }
+    },
     "卖家在帖子下面报价，你选中一个报价并用人民币付款，钱由平台代收；卖家发货、你确认收货后才结算给卖家。" : {
       "localizations" : {
         "en" : {
@@ -8718,6 +9328,16 @@
         }
       }
     },
+    "卡密、账号、推送码、物流单号……只有买家和处理纠纷的管理员能看到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keys, accounts, codes, tracking numbers… Only the buyer and dispute staff can see this"
+          }
+        }
+      }
+    },
     "卡片" : {
       "localizations" : {
         "en" : {
@@ -8745,6 +9365,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "History"
+          }
+        }
+      }
+    },
+    "原路退款中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refund in progress"
           }
         }
       }
@@ -8925,6 +9555,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previously in n/%@"
+          }
+        }
+      }
+    },
+    "去付款 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay %@"
+          }
+        }
+      }
+    },
+    "去掉截图 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove screenshot %lld"
           }
         }
       }
@@ -9163,6 +9813,26 @@
         }
       }
     },
+    "发货后买家会收到通知，订单不能再取消；买家确认收货后货款结算到你的余额。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer is notified and the order can no longer be cancelled. The money goes to your balance once the buyer confirms receipt."
+          }
+        }
+      }
+    },
+    "发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deliver"
+          }
+        }
+      }
+    },
     "发布交易" : {
       "localizations" : {
         "en" : {
@@ -9396,6 +10066,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send code"
+          }
+        }
+      }
+    },
+    "取消并退款 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel and refund %@"
+          }
+        }
+      }
+    },
+    "取消订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel order"
           }
         }
       }
@@ -9719,6 +10409,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only accounts that signed up with your link or code are shown. Invites expire if the friend doesn't verify their email within %lld days."
+          }
+        }
+      }
+    },
+    "只有买卖双方和处理纠纷的管理员能看到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the buyer, the seller and dispute staff can see this."
           }
         }
       }
@@ -11178,6 +11878,16 @@
         }
       }
     },
+    "填写交付信息并发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add delivery details and deliver"
+          }
+        }
+      }
+    },
     "填写注册时用的邮箱，我们会发一封重设密码的邮件。" : {
       "localizations" : {
         "en" : {
@@ -11254,6 +11964,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reputation history"
+          }
+        }
+      }
+    },
+    "处理中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In progress"
+          }
+        }
+      }
+    },
+    "处理纠纷请到网页的管理后台。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settle disputes in the admin pages on the web."
           }
         }
       }
@@ -11445,6 +12175,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Backup code"
+          }
+        }
+      }
+    },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
           }
         }
       }
@@ -12326,6 +13066,26 @@
         }
       }
     },
+    "对方申请了平台介入，请补充你这边的说明或证据。处理之前订单不会自动结算或退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other side opened a dispute. Please add your statement or evidence. Nothing is paid out or refunded until it’s settled"
+          }
+        }
+      }
+    },
+    "对方申请了平台介入。写下你这边的情况，管理员处理时会一起看；处理之前可以改。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other side opened a dispute. Give your side; staff will read both. You can change it until it’s settled."
+          }
+        }
+      }
+    },
     "对方会收到带原因的通知。可以申诉。操作记入服务日志。" : {
       "localizations" : {
         "en" : {
@@ -12686,6 +13446,56 @@
         }
       }
     },
+    "已付款的 %@ 会全额原路退回给你（USDT 付的由平台线下退还），不收手续费。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ you paid comes back to you in full by the same route (USDT is refunded manually by the platform), with no fee."
+          }
+        }
+      }
+    },
+    "已付款的 %@ 会全额原路退回给买家（USDT 付的由平台线下退还），不收手续费。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ paid goes back to the buyer in full by the same route (USDT is refunded manually by the platform), with no fee."
+          }
+        }
+      }
+    },
+    "已原路退回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refunded"
+          }
+        }
+      }
+    },
+    "已支付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You paid"
+          }
+        }
+      }
+    },
+    "已确认收货，交易完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receipt confirmed; trade completed"
+          }
+        }
+      }
+    },
     "已预订" : {
       "localizations" : {
         "en" : {
@@ -12959,6 +13769,16 @@
         }
       }
     },
+    "已到账" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received"
+          }
+        }
+      }
+    },
     "已到期" : {
       "localizations" : {
         "en" : {
@@ -13047,6 +13867,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reached %@"
+          }
+        }
+      }
+    },
+    "已发货，买家确认收货后结算到余额" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivered. The money goes to your balance once the buyer confirms receipt"
+          }
+        }
+      }
+    },
+    "已发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivered"
           }
         }
       }
@@ -13656,6 +14496,16 @@
         }
       }
     },
+    "已提醒卖家发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The seller has been reminded"
+          }
+        }
+      }
+    },
     "已提醒" : {
       "localizations" : {
         "en" : {
@@ -13686,6 +14536,16 @@
         }
       }
     },
+    "已撤销平台介入申请，订单恢复了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispute withdrawn; the order is active again"
+          }
+        }
+      }
+    },
     "已撤销" : {
       "localizations" : {
         "en" : {
@@ -13702,6 +14562,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Acceptance withdrawn"
+          }
+        }
+      }
+    },
+    "已收到付款，等卖家发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payment received. Waiting for the seller to deliver"
           }
         }
       }
@@ -13976,6 +14846,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Used %lld/%lld"
+          }
+        }
+      }
+    },
+    "已申请平台介入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispute opened"
           }
         }
       }
@@ -14362,6 +15242,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Met"
+          }
+        }
+      }
+    },
+    "已过期限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Past the deadline"
           }
         }
       }
@@ -14813,6 +15703,86 @@
         }
       }
     },
+    "平台处理中，处理之前订单不会自动结算或退款。可以补充说明或证据" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The platform is reviewing this. Nothing is paid out or refunded until it’s settled. You can add a statement or evidence"
+          }
+        }
+      }
+    },
+    "平台处理中，处理之前订单不会自动结算或退款。你的说明和证据在处理之前都可以改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The platform is reviewing this. Nothing is paid out or refunded until it’s settled, and you can change your statement and evidence until then"
+          }
+        }
+      }
+    },
+    "平台处理：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settled by the platform: %@"
+          }
+        }
+      }
+    },
+    "平台处理中，处理之前订单不会自动结算或退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The platform is reviewing this. Nothing is paid out or refunded until it’s settled"
+          }
+        }
+      }
+    },
+    "平台已线下退还 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The platform refunded %@ manually"
+          }
+        }
+      }
+    },
+    "平台已线下退还" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refunded manually"
+          }
+        }
+      }
+    },
+    "平台已原路退还 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The platform refunded %@"
+          }
+        }
+      }
+    },
+    "平台的处理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platform’s decision"
+          }
+        }
+      }
+    },
     "平台担保：买家付款后钱由平台代收，付款时另付手续费；确认收货后货款全额结算给你。" : {
       "localizations" : {
         "en" : {
@@ -14849,6 +15819,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Platform"
+          }
+        }
+      }
+    },
+    "平台代收款，你确认收货后才打给卖家。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The platform holds the payment and releases it to the seller after you confirm receipt."
           }
         }
       }
@@ -14911,6 +15891,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Advertise"
+          }
+        }
+      }
+    },
+    "库存没了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Out of stock"
           }
         }
       }
@@ -16493,6 +17483,26 @@
         }
       }
     },
+    "手续费" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fee"
+          }
+        }
+      }
+    },
+    "手续费 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% fee"
+          }
+        }
+      }
+    },
     "手续费 %lld%%，卖家承担" : {
       "localizations" : {
         "en" : {
@@ -17271,6 +18281,16 @@
         }
       }
     },
+    "按比例分" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split"
+          }
+        }
+      }
+    },
     "按主题浏览节点" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17713,6 +18733,16 @@
         }
       }
     },
+    "提醒卖家发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind the seller"
+          }
+        }
+      }
+    },
     "提醒" : {
       "localizations" : {
         "en" : {
@@ -17935,6 +18965,36 @@
         }
       }
     },
+    "撤销后订单恢复为「%@」，照常往下走；这一步的期限顺延纠纷占用的时间。对方会收到通知。之后有问题还可以再申请介入。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The order goes back to “%@” and carries on. This step’s deadline is extended by the time the dispute took. The other side is notified. You can open a dispute again later."
+          }
+        }
+      }
+    },
+    "撤销平台介入申请" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdraw dispute"
+          }
+        }
+      }
+    },
+    "撤销申请" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdraw dispute"
+          }
+        }
+      }
+    },
     "撤销" : {
       "localizations" : {
         "en" : {
@@ -18122,6 +19182,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supports YouTube, Bilibili, public Telegram channels and RSS feeds."
+          }
+        }
+      }
+    },
+    "收货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received"
           }
         }
       }
@@ -18757,6 +19827,16 @@
         }
       }
     },
+    "无法发货，取消订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t deliver, cancel order"
+          }
+        }
+      }
+    },
     "无法从上传地址解析视频 SHA1，封面已跳过。" : {
       "localizations" : {
         "en" : {
@@ -18962,6 +20042,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Duration"
+          }
+        }
+      }
+    },
+    "时间线" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timeline"
           }
         }
       }
@@ -19608,6 +20698,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "At most %lld"
+          }
+        }
+      }
+    },
+    "最多 %lld 个字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to %lld characters"
           }
         }
       }
@@ -21070,6 +22170,26 @@
         }
       }
     },
+    "正在上传截图…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading screenshots…"
+          }
+        }
+      }
+    },
+    "正在确认付款结果…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the payment…"
+          }
+        }
+      }
+    },
     "正在上传媒体..." : {
       "localizations" : {
         "en" : {
@@ -21870,12 +22990,42 @@
         }
       }
     },
+    "求购人选中报价，下单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The buyer chose the quote and ordered"
+          }
+        }
+      }
+    },
     "求购人 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buyer %@"
+          }
+        }
+      }
+    },
+    "没能刷新，下面可能不是最新的：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t refresh, so this may be out of date: %@"
+          }
+        }
+      }
+    },
+    "没能打开付款页，请稍后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open the payment page. Try again later"
           }
         }
       }
@@ -21920,12 +23070,52 @@
         }
       }
     },
+    "没收到货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not received"
+          }
+        }
+      }
+    },
     "没收到？看看垃圾邮件箱，或者确认邮箱有没有写错。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Didn't get it? Check your spam folder, or make sure the address is right."
+          }
+        }
+      }
+    },
+    "没有付款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not paid"
+          }
+        }
+      }
+    },
+    "没有纠纷，交易都很顺利。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No disputes."
+          }
+        }
+      }
+    },
+    "没有补充说明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No statement"
           }
         }
       }
@@ -23279,6 +24469,16 @@
         }
       }
     },
+    "用%@付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay with %@"
+          }
+        }
+      }
+    },
     "用%@付 %@" : {
       "localizations" : {
         "en" : {
@@ -23632,6 +24832,26 @@
         }
       }
     },
+    "申请后订单冻结，不再自动结算或退款。处理时先从买家付的 %@ 里扣 %lld%% 纠纷手续费（%@），剩下的全额给卖家、全额退给买家或者按比例分。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The order is frozen: no automatic payout or refund. When it’s settled, a %2$lld%% dispute fee (%3$@) is taken from the %1$@ the buyer paid; the rest goes to the seller, back to the buyer, or is split."
+          }
+        }
+      }
+    },
+    "申请平台介入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a dispute"
+          }
+        }
+      }
+    },
     "申请注销" : {
       "localizations" : {
         "en" : {
@@ -23878,6 +25098,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Log in to vote for what you like; the author sees your support."
+          }
+        }
+      }
+    },
+    "登录后才能查看订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to see the order"
           }
         }
       }
@@ -24190,6 +25420,16 @@
         }
       }
     },
+    "砍价成交" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negotiated"
+          }
+        }
+      }
+    },
     "砍价" : {
       "localizations" : {
         "en" : {
@@ -24236,6 +25476,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I did it and won't again"
+          }
+        }
+      }
+    },
+    "确认发货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm delivery"
+          }
+        }
+      }
+    },
+    "确认取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel the order"
+          }
+        }
+      }
+    },
+    "确认后货款 %@ 全额结算给卖家 u/%@（手续费你付款时已另付），无法撤回。请先确认交付的东西能正常使用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full %1$@ is paid to the seller u/%2$@ (you already paid the fee). This can’t be undone. First make sure what you received works."
+          }
+        }
+      }
+    },
+    "确认后 %@ 扣除 %lld%% 手续费，结算给卖家 u/%@，无法撤回。请先确认交付的东西能正常使用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, less the %2$lld%% fee, is paid to the seller u/%3$@. This can’t be undone. First make sure what you received works."
+          }
+        }
+      }
+    },
+    "确认撤销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdraw"
+          }
+        }
+      }
+    },
+    "确认收货，结算 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm receipt and release %@"
+          }
+        }
+      }
+    },
+    "确认收货" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm receipt"
+          }
+        }
+      }
+    },
+    "确认期限已过，自动结算给卖家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not confirmed in time; paid to the seller automatically"
+          }
+        }
+      }
+    },
+    "确认没问题再点「确认收货」。%@ 后将自动确认，有问题请在此之前申请平台介入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm receipt only once everything is fine. It’s confirmed automatically after %@; if something is wrong, open a dispute before then"
           }
         }
       }
@@ -24705,6 +26035,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Step %lld of %lld"
+          }
+        }
+      }
+    },
+    "等平台线下退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awaiting manual refund"
+          }
+        }
+      }
+    },
+    "等平台处理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awaiting decision"
+          }
+        }
+      }
+    },
+    "等待买家在 %@ 前付款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the buyer to pay by %@"
           }
         }
       }
@@ -25204,6 +26564,26 @@
         }
       }
     },
+    "纠纷处理中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In dispute"
+          }
+        }
+      }
+    },
+    "纠纷手续费 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% dispute fee"
+          }
+        }
+      }
+    },
     "纠纷" : {
       "localizations" : {
         "en" : {
@@ -25387,6 +26767,16 @@
         }
       }
     },
+    "结算" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settled"
+          }
+        }
+      }
+    },
     "结束后不能再投票，结果按设置公布。之后可以重新打开。" : {
       "localizations" : {
         "en" : {
@@ -25483,6 +26873,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Draw"
+          }
+        }
+      }
+    },
+    "给卖家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To the seller"
           }
         }
       }
@@ -26935,12 +28335,52 @@
         }
       }
     },
+    "补充申请时没写到的情况或证据，管理员处理时会一起看；处理之前可以改。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add anything you left out. Staff will read it with your reason; you can change it until it’s settled."
+          }
+        }
+      }
+    },
+    "补充说明已提交" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statement submitted"
+          }
+        }
+      }
+    },
+    "补充：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added: %@"
+          }
+        }
+      }
+    },
     "补充说明" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anything to add"
+          }
+        }
+      }
+    },
+    "补充说明或证据" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a statement"
           }
         }
       }
@@ -27384,12 +28824,72 @@
         }
       }
     },
+    "订单已取消，钱会全额退回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order cancelled. You’ll be refunded in full"
+          }
+        }
+      }
+    },
+    "订单已取消，货款会原路退回给买家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order cancelled. The buyer is refunded by the same route"
+          }
+        }
+      }
+    },
+    "订单已取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order cancelled"
+          }
+        }
+      }
+    },
+    "订单状态已更新，请看最新情况" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The order has changed. Check its latest state"
+          }
+        }
+      }
+    },
+    "订单进度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order progress"
+          }
+        }
+      }
+    },
     "订单" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Orders"
+          }
+        }
+      }
+    },
+    "订单 #%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order #%@"
           }
         }
       }
@@ -27926,12 +29426,42 @@
         }
       }
     },
+    "请写清楚情况（至少 6 个字）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explain what happened (at least 6 characters)"
+          }
+        }
+      }
+    },
     "请写一句话简介" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Write a one-line introduction"
+          }
+        }
+      }
+    },
+    "请在 %@ 前发货，超时将自动全额退款给买家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deliver by %@, or the buyer is refunded in full"
+          }
+        }
+      }
+    },
+    "请在 %@ 前付款，过期订单自动关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay by %@, or the order closes"
           }
         }
       }
@@ -28083,6 +29613,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter the email address you signed up with"
+          }
+        }
+      }
+    },
+    "请选择原因" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a reason"
           }
         }
       }
@@ -29161,6 +30701,16 @@
         }
       }
     },
+    "还剩 %lld 小时 %lld 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld h %2$lld min left"
+          }
+        }
+      }
+    },
     "还剩 %lld 小时" : {
       "localizations" : {
         "en" : {
@@ -29212,6 +30762,26 @@
         }
       }
     },
+    "还没付款，取消后订单直接关闭。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing has been paid. The order simply closes."
+          }
+        }
+      }
+    },
+    "还没收到付款。如果已经付了，到账可能要等一会儿，下拉可以刷新，不要重复付款。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payment not received yet. If you’ve paid, it may take a while to arrive. Pull to refresh, and don’t pay twice."
+          }
+        }
+      }
+    },
     "还没到的段位" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -29229,6 +30799,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not joined yet"
+          }
+        }
+      }
+    },
+    "还没有买过东西。在出售帖上购买、或者在自己的求购帖里选中报价付款后，订单会出现在这里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing bought yet. Orders appear here after you buy from a sale or pay for a quote on your own wanted topic."
+          }
+        }
+      }
+    },
+    "还没有卖出过东西。发帖时选「交易」就能出售。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing sold yet. Choose Trade when writing a topic to sell something."
+          }
+        }
+      }
+    },
+    "还没有补充说明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No statement yet"
           }
         }
       }
@@ -29534,6 +31134,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Handle this item from its own admin page"
+          }
+        }
+      }
+    },
+    "这个状态下没有订单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No orders in this state"
           }
         }
       }
@@ -30299,6 +31909,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld energy clawed back"
+          }
+        }
+      }
+    },
+    "退款进度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refund status"
+          }
+        }
+      }
+    },
+    "退款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refund"
+          }
+        }
+      }
+    },
+    "退给买家" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the buyer"
           }
         }
       }
@@ -31893,6 +33533,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show the count in the page title"
+          }
+        }
+      }
+    },
+    "预计到账" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ll receive"
           }
         }
       }
