@@ -290,7 +290,7 @@ struct GamePaymentSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent(AppString("游戏"), value: gameName)
+                    LabeledContent(AppString("游戏名称"), value: gameName)
                     LabeledContent(AppString("用途"), value: prompt.order.title ?? kindLabel)
                     LabeledContent(AppString("金额")) {
                         Text(AppString("\(prompt.order.amount) 游戏能量")).fontWeight(.semibold)
@@ -343,7 +343,7 @@ struct GameStakeSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent(AppString("游戏"), value: gameName)
+                    LabeledContent(AppString("游戏名称"), value: gameName)
                     if let title = prompt.title {
                         LabeledContent(AppString("牌桌"), value: title)
                     }
