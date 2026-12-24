@@ -1260,8 +1260,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@：%2$@"
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
           }
         }
       }
@@ -1962,7 +1962,14 @@
       }
     },
     "%lld 游戏能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld game energy"
+          }
+        }
+      }
     },
     "%lld 票" : {
       "localizations" : {
@@ -2094,8 +2101,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld/%2$lld · 至少 %3$lld 个"
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld · at least %3$lld"
           }
         }
       }
@@ -3162,7 +3169,14 @@
       }
     },
     "n/%@ 只能用它自己的标签" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "n/%@ only takes its own tags"
+          }
+        }
+      }
     },
     "n/%@ 只能用它自己的标签，已去掉：%@" : {
       "localizations" : {
@@ -3823,10 +3837,24 @@
       }
     },
     "下次打开游戏时会重新下载。正在运行的游戏不受影响。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Games download again the next time you open them. Games that are running aren’t affected."
+          }
+        }
+      }
     },
     "下注场已暂停至" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staked games paused until"
+          }
+        }
+      }
     },
     "不了" : {
       "localizations" : {
@@ -4081,7 +4109,14 @@
       }
     },
     "不自设（%lld）" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set (%lld)"
+          }
+        }
+      }
     },
     "不设置也可以，系统会用名称首字和主题色生成图标。" : {
       "localizations" : {
@@ -4322,7 +4357,14 @@
       }
     },
     "为你在云端保存游戏进度" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save your game progress in the cloud"
+          }
+        }
+      }
     },
     "为你在此应用内保存数据" : {
       "localizations" : {
@@ -5348,31 +5390,94 @@
       }
     },
     "今天的兑入额度已用完。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ve reached today’s limit for moving energy into games."
+          }
+        }
+      }
     },
     "今天的兑回额度已用完。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ve reached today’s move-back limit."
+          }
+        }
+      }
     },
     "今天的额度不够这张牌桌，可以去练习场。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s left of today’s limits doesn’t cover this table. You can still play practice games."
+          }
+        }
+      }
     },
     "今天还能兑回的不足 %lld。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Less than %lld is left to move back today."
+          }
+        }
+      }
     },
     "今日下注" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staked today"
+          }
+        }
+      }
     },
     "今日兑入" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved in today"
+          }
+        }
+      }
     },
     "今日兑回" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved back today"
+          }
+        }
+      }
     },
     "今日净输" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Net loss today"
+          }
+        }
+      }
     },
     "今日剩余额度" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left today"
+          }
+        }
+      }
     },
     "今日已签到" : {
       "localizations" : {
@@ -5395,10 +5500,24 @@
       }
     },
     "今日还可兑入" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left to move in today"
+          }
+        }
+      }
     },
     "今日还可兑回" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left to move back today"
+          }
+        }
+      }
     },
     "介绍一下自己" : {
       "localizations" : {
@@ -5431,10 +5550,24 @@
       }
     },
     "从下面选" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from below"
+          }
+        }
+      }
     },
     "从下面选，或输入新建" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from below, or type a new one"
+          }
+        }
+      }
     },
     "从不" : {
       "localizations" : {
@@ -5467,7 +5600,14 @@
       }
     },
     "从文件选择" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from Files"
+          }
+        }
+      }
     },
     "从相册选择" : {
       "localizations" : {
@@ -5624,7 +5764,14 @@
       }
     },
     "休息一下吧" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time for a break"
+          }
+        }
+      }
     },
     "优先" : {
       "extractionState" : "stale",
@@ -5740,7 +5887,14 @@
       }
     },
     "余额" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance"
+          }
+        }
+      }
     },
     "余额 %@" : {
       "localizations" : {
@@ -5763,7 +5917,14 @@
       }
     },
     "余额 %lld" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance %lld"
+          }
+        }
+      }
     },
     "余额 %lld 能量" : {
       "extractionState" : "stale",
@@ -6161,7 +6322,14 @@
       }
     },
     "你已暂停下注场，期间只能进练习场。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ve paused staked games. Until then, only practice games are available."
+          }
+        }
+      }
     },
     "你已经投过票了" : {
       "localizations" : {
@@ -6185,7 +6353,14 @@
       }
     },
     "你已经连续玩了 60 分钟。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ve been playing for 60 minutes."
+          }
+        }
+      }
     },
     "你已达到每人票数上限" : {
       "extractionState" : "stale",
@@ -6688,7 +6863,14 @@
       }
     },
     "使用震动反馈" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use vibration"
+          }
+        }
+      }
     },
     "使用验证器" : {
       "localizations" : {
@@ -7202,28 +7384,96 @@
       }
     },
     "兑入 %lld" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move in %lld"
+          }
+        }
+      }
     },
     "兑入游戏能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move energy into games"
+          }
+        }
+      }
     },
     "兑入的和与真人对局赢的游戏能量可以兑回；每日免费领取的和从机器人那里赢的只能在游戏里用。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy you moved in or won against real players can move back. What you claimed free each day or won from bots can only be used in games."
+          }
+        }
+      }
     },
     "兑回 %lld" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move back %lld"
+          }
+        }
+      }
     },
     "兑回的社区能量 %lld 天内不能转给他人（转账、打赏、红包）。" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : " Community energy moved back can’t be given to others (transfers, tips, red envelopes) for %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : " Community energy moved back can’t be given to others (transfers, tips, red envelopes) for %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "兑回社区能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move back to community energy"
+          }
+        }
+      }
     },
     "入座" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sit down"
+          }
+        }
+      }
     },
     "入座会先冻结单局最多可能输的游戏能量，你的余额不够。可以领取免费游戏能量或去练习场。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitting down holds the most game energy you could lose in one round, and your balance doesn’t cover it. Claim free game energy or play practice games."
+          }
+        }
+      }
     },
     "全站" : {
       "localizations" : {
@@ -7256,7 +7506,14 @@
       }
     },
     "全站热门" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular site-wide"
+          }
+        }
+      }
     },
     "全站版主" : {
       "localizations" : {
@@ -7573,7 +7830,14 @@
       }
     },
     "共 %@。最多保留 300MB，最近 7 天玩过的游戏不会被自动清理。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in total. Up to 300 MB is kept. Games played in the last 7 days aren’t cleared automatically."
+          }
+        }
+      }
     },
     "共 %lld 个标签，分 %lld 个标签组 · 标签帮你在节点之外按话题找帖子" : {
       "localizations" : {
@@ -8255,7 +8519,14 @@
       }
     },
     "出错了" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something went wrong"
+          }
+        }
+      }
     },
     "分" : {
       "localizations" : {
@@ -8278,7 +8549,14 @@
       }
     },
     "分享到" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share to"
+          }
+        }
+      }
     },
     "分类" : {
       "localizations" : {
@@ -9130,7 +9408,14 @@
       }
     },
     "加载失败，点此重试" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load. Tap to retry"
+          }
+        }
+      }
     },
     "加载更多" : {
       "localizations" : {
@@ -9307,7 +9592,14 @@
       }
     },
     "单局最多输" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most you can lose per round"
+          }
+        }
+      }
     },
     "单笔 %@–%@。当前可用 %@。" : {
       "localizations" : {
@@ -10127,7 +10419,14 @@
       }
     },
     "发给…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to…"
+          }
+        }
+      }
     },
     "发起人责任" : {
       "localizations" : {
@@ -10170,7 +10469,14 @@
       }
     },
     "发送失败" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t send"
+          }
+        }
+      }
     },
     "发送失败，请稍后重试" : {
       "localizations" : {
@@ -10581,7 +10887,14 @@
       }
     },
     "只支持 MP4、MOV、AVI、WebM、MKV、M4V、WMV 和 FLV 视频" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only MP4, MOV, AVI, WebM, MKV, M4V, WMV and FLV videos are supported"
+          }
+        }
+      }
     },
     "只显示通过你的链接或邀请码注册的账号。好友注册 %lld 天内没有验证邮箱，邀请会失效。" : {
       "localizations" : {
@@ -10858,13 +11171,34 @@
       }
     },
     "可兑回" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can move back"
+          }
+        }
+      }
     },
     "可兑回 %lld" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld can move back"
+          }
+        }
+      }
     },
     "可兑回的游戏能量不足 %lld。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Less than %lld game energy can move back."
+          }
+        }
+      }
     },
     "可能违反发帖规则" : {
       "localizations" : {
@@ -11131,7 +11465,14 @@
       }
     },
     "向游戏提供你的昵称和头像，以及只用于这个游戏的匿名编号" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give the game your name and avatar, and an anonymous ID used only for this game"
+          }
+        }
+      }
     },
     "否" : {
       "localizations" : {
@@ -11710,10 +12051,24 @@
       }
     },
     "在你确认后，使用游戏能量参加门票场或下注场" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use game energy for ticketed or staked tables after you confirm"
+          }
+        }
+      }
     },
     "在你确认后，使用游戏能量购买游戏内道具" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use game energy for in-game items after you confirm"
+          }
+        }
+      }
     },
     "在售" : {
       "localizations" : {
@@ -13455,7 +13810,14 @@
       }
     },
     "小游戏" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Games"
+          }
+        }
+      }
     },
     "小游戏和应用" : {
       "localizations" : {
@@ -13468,7 +13830,14 @@
       }
     },
     "小游戏暂时不可用" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Games aren’t available right now"
+          }
+        }
+      }
     },
     "小程序" : {
       "localizations" : {
@@ -13864,10 +14233,24 @@
       }
     },
     "已兑入 %lld 游戏能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved %lld into game energy"
+          }
+        }
+      }
     },
     "已兑回 %lld 社区能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved %lld back to community energy"
+          }
+        }
+      }
     },
     "已全站置顶" : {
       "localizations" : {
@@ -14998,10 +15381,24 @@
       }
     },
     "已清除本机数据，云端数据稍后再试" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data on this device cleared. Try again later for the cloud data"
+          }
+        }
+      }
     },
     "已清除本游戏数据" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This game’s data was cleared"
+          }
+        }
+      }
     },
     "已满级" : {
       "extractionState" : "stale",
@@ -16221,7 +16618,14 @@
       }
     },
     "底注" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base stake"
+          }
+        }
+      }
     },
     "延长" : {
       "localizations" : {
@@ -16408,7 +16812,14 @@
       }
     },
     "当前余额" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current balance"
+          }
+        }
+      }
     },
     "当前密码" : {
       "localizations" : {
@@ -16691,7 +17102,14 @@
       }
     },
     "待生效的调整：%@ 起。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending change: takes effect %@."
+          }
+        }
+      }
     },
     "待结算" : {
       "localizations" : {
@@ -19280,7 +19698,14 @@
       }
     },
     "播放游戏音效和背景音乐" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play game sounds and background music"
+          }
+        }
+      }
     },
     "操作人" : {
       "localizations" : {
@@ -19914,7 +20339,14 @@
       }
     },
     "新建标签 " : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create tag "
+          }
+        }
+      }
     },
     "新建标签 %@" : {
       "extractionState" : "stale",
@@ -20504,13 +20936,46 @@
       }
     },
     "暂停下注场" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause staked games"
+          }
+        }
+      }
     },
     "暂停下注场 %lld 天？" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pause staked games for %lld day?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pause staked games for %lld days?"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "暂停期间只能进练习场，到期前不能提前取消。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only practice games are available while paused, and you can’t end the pause early."
+          }
+        }
+      }
     },
     "暂停记录" : {
       "localizations" : {
@@ -20563,7 +21028,14 @@
       }
     },
     "暂无数据" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No data yet"
+          }
+        }
+      }
     },
     "暂无消息" : {
       "localizations" : {
@@ -20709,7 +21181,14 @@
       }
     },
     "暂时读不到游戏能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load game energy right now"
+          }
+        }
+      }
     },
     "暖色" : {
       "localizations" : {
@@ -20743,7 +21222,14 @@
       }
     },
     "更多分享方式" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More ways to share"
+          }
+        }
+      }
     },
     "更多处理" : {
       "localizations" : {
@@ -20977,7 +21463,26 @@
       }
     },
     "最多 %lld 个标签，先去掉一个再加" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Up to %lld tag. Remove it to add another"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Up to %lld tags. Remove one to add another"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "最多 %lld 个标签，先去掉一个再加。" : {
       "localizations" : {
@@ -21903,7 +22408,14 @@
       }
     },
     "本次游戏同一底注不再确认" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t ask again for this base stake this session"
+          }
+        }
+      }
     },
     "本节点" : {
       "localizations" : {
@@ -22026,7 +22538,14 @@
       }
     },
     "查看你的游戏能量余额，领取每日免费游戏能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See your game energy balance and claim free daily game energy"
+          }
+        }
+      }
     },
     "查看全部 %@ 位参与者及购票数" : {
       "extractionState" : "stale",
@@ -22141,7 +22660,14 @@
       }
     },
     "查看游戏能量明细" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View game energy history"
+          }
+        }
+      }
     },
     "查看社区规则" : {
       "localizations" : {
@@ -22285,10 +22811,36 @@
       }
     },
     "标签最多 %lld 个字" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tags can be up to %lld character"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tags can be up to %lld characters"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "标签只能用文字、数字和 _ + . -" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags can only use letters, numbers and _ + . -"
+          }
+        }
+      }
     },
     "标签组 · %@" : {
       "localizations" : {
@@ -22473,13 +23025,34 @@
       }
     },
     "正在上传视频 %lld%%" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading video %lld%%"
+          }
+        }
+      }
     },
     "正在下载 %lld%%" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading %lld%%"
+          }
+        }
+      }
     },
     "正在保存视频…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving video…"
+          }
+        }
+      }
     },
     "正在加载 %@" : {
       "extractionState" : "stale",
@@ -22493,10 +23066,24 @@
       }
     },
     "正在加载 %lld%%" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading %lld%%"
+          }
+        }
+      }
     },
     "正在加载…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
+          }
+        }
+      }
     },
     "正在加载节点" : {
       "localizations" : {
@@ -22529,7 +23116,14 @@
       }
     },
     "正在校验…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying…"
+          }
+        }
+      }
     },
     "正在检查…" : {
       "localizations" : {
@@ -22542,7 +23136,14 @@
       }
     },
     "正在检查更新…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking for updates…"
+          }
+        }
+      }
     },
     "正常" : {
       "localizations" : {
@@ -23044,10 +23645,24 @@
       }
     },
     "每日下注上限" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily stake limit"
+          }
+        }
+      }
     },
     "每日净输上限" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily net loss limit"
+          }
+        }
+      }
     },
     "每日和每周任务，白银起每周最多给 %lld 声望，其余奖励发能量。" : {
       "localizations" : {
@@ -23440,7 +24055,14 @@
       }
     },
     "没有叫这个的标签" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tag with that name"
+          }
+        }
+      }
     },
     "没有可用的封面帧。" : {
       "extractionState" : "stale",
@@ -23454,7 +24076,14 @@
       }
     },
     "没有已下载的游戏" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No downloaded games"
+          }
+        }
+      }
     },
     "没有待处理的项" : {
       "localizations" : {
@@ -23607,7 +24236,14 @@
       }
     },
     "没有更多了" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No more"
+          }
+        }
+      }
     },
     "没有更早的记录了" : {
       "localizations" : {
@@ -24337,10 +24973,24 @@
       }
     },
     "清除全部游戏缓存" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear all game cache"
+          }
+        }
+      }
     },
     "清除全部游戏缓存？" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear all game cache?"
+          }
+        }
+      }
     },
     "清除已有帖子的来源" : {
       "localizations" : {
@@ -24363,7 +25013,14 @@
       }
     },
     "清除本游戏数据" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear this game’s data"
+          }
+        }
+      }
     },
     "清零" : {
       "localizations" : {
@@ -24396,43 +25053,144 @@
       }
     },
     "游戏下载失败，请稍后再试" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t download the game. Try again later"
+          }
+        }
+      }
+    },
+    "游戏名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game"
+          }
+        }
+      }
     },
     "游戏已重启" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The game restarted"
+          }
+        }
+      }
     },
     "游戏文件校验失败，请稍后再试" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The game files didn’t pass the check. Try again later"
+          }
+        }
+      }
     },
     "游戏缓存" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game cache"
+          }
+        }
+      }
     },
     "游戏能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy"
+          }
+        }
+      }
     },
     "游戏能量 %lld" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy %lld"
+          }
+        }
+      }
     },
     "游戏能量、限额与缓存" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy, limits and cache"
+          }
+        }
+      }
     },
     "游戏能量不能转给他人；兑入的和与真人对局赢的可以在游戏里兑回社区能量。每日额度按北京时间 0 点重置。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy can’t be given to others. What you moved in or won against real players can move back to community energy inside a game. Daily limits reset at midnight Beijing time."
+          }
+        }
+      }
     },
     "游戏能量不足。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough game energy."
+          }
+        }
+      }
     },
     "游戏能量兑回" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved back from game energy"
+          }
+        }
+      }
     },
     "游戏能量只能在游戏中使用，不能转给他人。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy can only be used in games and can’t be given to others."
+          }
+        }
+      }
     },
     "游戏能量按 1:1 兑回社区能量。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy moves back to community energy 1:1."
+          }
+        }
+      }
     },
     "游戏能量明细" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game energy history"
+          }
+        }
+      }
     },
     "满 %lld 人开奖，不足则流抽并退还能量" : {
       "extractionState" : "stale",
@@ -24659,14 +25417,21 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "版本 %1$@ · %2$@"
+            "state" : "translated",
+            "value" : "Version %1$@ · %2$@"
           }
         }
       }
     },
     "牌桌" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table"
+          }
+        }
+      }
     },
     "物品" : {
       "localizations" : {
@@ -24982,7 +25747,14 @@
       }
     },
     "用浏览器打开链接？" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the link in your browser?"
+          }
+        }
+      }
     },
     "用身份验证器 App 扫描二维码，或手动输入密钥。" : {
       "localizations" : {
@@ -25005,7 +25777,14 @@
       }
     },
     "用途" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For"
+          }
+        }
+      }
     },
     "用通行密钥登录" : {
       "localizations" : {
@@ -25376,7 +26155,14 @@
       }
     },
     "登录 NodeLoc 账号后就能匹配对局、开好友房。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to NodeLoc to be matched with players and open rooms with friends."
+          }
+        }
+      }
     },
     "登录可见" : {
       "comment" : "Title of a post permission view for a login requirement.",
@@ -25959,10 +26745,24 @@
       }
     },
     "确认兑回" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move back"
+          }
+        }
+      }
     },
     "确认入座" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join this table?"
+          }
+        }
+      }
     },
     "确认年龄" : {
       "comment" : "A title for a sheet that asks the user to confirm their age.",
@@ -25977,7 +26777,14 @@
       }
     },
     "确认支付" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay"
+          }
+        }
+      }
     },
     "确认购买" : {
       "localizations" : {
@@ -26021,13 +26828,34 @@
       }
     },
     "社区能量" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community energy"
+          }
+        }
+      }
     },
     "社区能量不足。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough community energy."
+          }
+        }
+      }
     },
     "社区能量按 1:1 兑入游戏能量。游戏能量不能转给他人；兑入的和与真人对局赢的可以兑回社区能量。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community energy moves into game energy 1:1. Game energy can’t be given to others; what you moved in or won against real players can move back to community energy."
+          }
+        }
+      }
     },
     "社区规范" : {
       "localizations" : {
@@ -26296,7 +27124,14 @@
       }
     },
     "站内聊天" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NodeLoc chat"
+          }
+        }
+      }
     },
     "站务" : {
       "localizations" : {
@@ -27365,7 +28200,14 @@
       }
     },
     "继续游戏" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep playing"
+          }
+        }
+      }
     },
     "继续编辑" : {
       "localizations" : {
@@ -27543,7 +28385,14 @@
       }
     },
     "编辑图片" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit image"
+          }
+        }
+      }
     },
     "编辑备注" : {
       "localizations" : {
@@ -27679,7 +28528,14 @@
       }
     },
     "网络连接失败，请稍后再试" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t connect. Try again later"
+          }
+        }
+      }
     },
     "网页端设置" : {
       "extractionState" : "stale",
@@ -28345,7 +29201,14 @@
       }
     },
     "自我限制" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Self-limits"
+          }
+        }
+      }
     },
     "自由" : {
       "localizations" : {
@@ -29065,8 +29928,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "视频不能超过 %1$lld MB，这个有 %2$lld MB"
+            "state" : "translated",
+            "value" : "Videos can be up to %1$lld MB. This one is %2$lld MB"
           }
         }
       }
@@ -29820,7 +30683,14 @@
       }
     },
     "请先登录" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in first"
+          }
+        }
+      }
     },
     "请先登录再上传图片。" : {
       "localizations" : {
@@ -29863,10 +30733,24 @@
       }
     },
     "请先登录后再玩游戏" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to play"
+          }
+        }
+      }
     },
     "请先退出当前游戏" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave the current game first"
+          }
+        }
+      }
     },
     "请写一句话简介" : {
       "localizations" : {
@@ -30162,7 +31046,14 @@
       }
     },
     "调低立即生效；调高或取消要 24 小时后生效。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowering a limit takes effect at once; raising or removing it takes 24 hours."
+          }
+        }
+      }
     },
     "调整剪辑" : {
       "localizations" : {
@@ -30975,7 +31866,14 @@
       }
     },
     "输赢按底注和倍数结算，单局封顶。游戏能量只能在游戏中使用，不能转给他人。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wins and losses are the base stake times the multiplier, capped per round. Game energy can only be used in games and can’t be given to others."
+          }
+        }
+      }
     },
     "辱骂、骚扰或针对他人的攻击" : {
       "localizations" : {
@@ -30998,7 +31896,14 @@
       }
     },
     "运行中" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running"
+          }
+        }
+      }
     },
     "运行前确认" : {
       "comment" : "A title for a sheet that asks for consent to run a",
@@ -31164,10 +32069,24 @@
       }
     },
     "还可下注" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left to stake"
+          }
+        }
+      }
     },
     "还可净输" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left to lose (net)"
+          }
+        }
+      }
     },
     "还差 %@" : {
       "localizations" : {
@@ -31406,7 +32325,14 @@
       }
     },
     "还没有游戏能量变动" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No game energy activity yet"
+          }
+        }
+      }
     },
     "还没有版主。" : {
       "localizations" : {
@@ -31760,10 +32686,24 @@
       }
     },
     "这个游戏暂时下线了" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This game is offline for now"
+          }
+        }
+      }
     },
     "这个游戏版本已停用" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of the game has been retired"
+          }
+        }
+      }
     },
     "这个版本已停止支持，请到 App Store 更新到 %@" : {
       "localizations" : {
@@ -31839,8 +32779,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "这个节点至少要 %1$lld 个标签，还差 %2$lld 个"
+            "state" : "translated",
+            "value" : "Tags needed in this node: at least %1$lld, %2$lld to go"
           }
         }
       }
@@ -32198,7 +33138,14 @@
       }
     },
     "这里还没有标签，在上面输入就能新建。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tags here yet. Type above to create one."
+          }
+        }
+      }
     },
     "这里还没有订单" : {
       "localizations" : {
@@ -32322,7 +33269,14 @@
       }
     },
     "连接对局服务器与其他玩家实时对战，对局记录会用于反作弊" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to the game server to play others in real time. Match records are used to prevent cheating"
+          }
+        }
+      }
     },
     "连接新账户" : {
       "extractionState" : "stale",
@@ -32457,7 +33411,14 @@
       }
     },
     "退出将由系统托管出牌" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you leave, the system plays your hand for you"
+          }
+        }
+      }
     },
     "退出小程序" : {
       "localizations" : {
@@ -32470,10 +33431,24 @@
       }
     },
     "退出游戏" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave game"
+          }
+        }
+      }
     },
     "退出游戏？" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave game?"
+          }
+        }
+      }
     },
     "退出登录" : {
       "localizations" : {
@@ -32929,7 +33904,14 @@
       }
     },
     "通过站内聊天或系统分享面板邀请好友" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite friends through NodeLoc chat or the share sheet"
+          }
+        }
+      }
     },
     "通过这个帖子？" : {
       "localizations" : {
@@ -32972,7 +33954,14 @@
       }
     },
     "道具" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Item"
+          }
+        }
+      }
     },
     "邀请二维码" : {
       "extractionState" : "stale",
@@ -33427,7 +34416,14 @@
       }
     },
     "金额" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount"
+          }
+        }
+      }
     },
     "链接" : {
       "localizations" : {
@@ -33531,7 +34527,14 @@
       }
     },
     "门票" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ticket"
+          }
+        }
+      }
     },
     "问答与故事" : {
       "extractionState" : "stale",
@@ -33969,7 +34972,14 @@
       }
     },
     "需要更新 App 到 %@ 或更高版本才能玩这个游戏" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update the app to %@ or later to play this game"
+          }
+        }
+      }
     },
     "需要登录后才能创建节点" : {
       "extractionState" : "stale",
@@ -35079,6 +36089,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : ": "
+          }
+        }
+      }
+    },
+    "没能去掉文件里的拍摄位置，所以没有上传。可以截图后再传，或换一个文件。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t remove the location from this file, so it wasn’t uploaded. Upload a screenshot of it instead, or choose another file."
           }
         }
       }

@@ -2703,10 +2703,13 @@ struct DiscourseClient {
 
     // MARK: Uploads and media
 
+    /// Every picture the app uploads ends up here, and leaves without where it
+    /// was taken (`UploadPrivacy`).
     func upload(data: Data, fileName: String, mimeType: String) async throws -> DiscourseUpload {
+        let clean = try await UploadPrivacy.clean(data, fileName: fileName, mimeType: mimeType)
         let response = try await http.send("POST", "api/v1/uploads", body: .multipart(
             fields: [:],
-            file: MultipartFile(fieldName: "file", fileName: fileName, mimeType: mimeType, data: data)
+            file: MultipartFile(fieldName: "file", fileName: clean.fileName, mimeType: clean.mimeType, data: clean.data)
         ))
         let envelope = try NodelocJSON.decode(NLUploadEnvelope.self, from: response)
         return try Self.shaped(DiscourseShape.upload(envelope.upload))
@@ -2714,9 +2717,10 @@ struct DiscourseClient {
 
     func uploadComposerMedia(data: Data, fileName: String, mimeType: String) async throws -> DiscourseUpload {
         if mimeType.hasPrefix("video/") {
+            let clean = try await UploadPrivacy.clean(data, fileName: fileName, mimeType: mimeType)
             let response = try await http.send("POST", "api/v1/videos", body: .multipart(
                 fields: [:],
-                file: MultipartFile(fieldName: "file", fileName: fileName, mimeType: mimeType, data: data)
+                file: MultipartFile(fieldName: "file", fileName: fileName, mimeType: mimeType, data: clean.data)
             ))
             let video = try NodelocJSON.decode(NLVideoEnvelope.self, from: response).video
             // The composer inserts `url`; for a video that is the embed marker.
@@ -2742,9 +2746,11 @@ struct DiscourseClient {
         mimeType: String,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> NLVideo {
+        let clean = try await UploadPrivacy.cleanVideo(at: fileURL)
+        defer { if let clean { try? FileManager.default.removeItem(at: clean) } }
         let response = try await http.uploadFile(
             "api/v1/videos",
-            fileURL: fileURL,
+            fileURL: clean ?? fileURL,
             fileName: fileName,
             mimeType: mimeType,
             progress: progress
